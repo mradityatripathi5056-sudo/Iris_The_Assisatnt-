@@ -22,6 +22,11 @@ import java.util.TimeZone
 /** Contacts, call log, SMS and calendar. */
 class PhoneData(private val ctx: Context) {
 
+    companion object {
+        @Volatile private var cache: List<Contact>? = null
+        @Volatile private var cacheAt = 0L
+    }
+
     data class Contact(val id: Long, val raw: Long, val name: String, val number: String)
 
     private fun need(p: String, what: String) {
@@ -32,19 +37,70 @@ class PhoneData(private val ctx: Context) {
 
     // ---------------------------------------------------------------- contacts
 
-    fun contacts(name: String): List<Contact> {
+    /** All phone contacts, cached for a minute. */
+    private fun allContacts(): List<Contact> {
         need(Manifest.permission.READ_CONTACTS, "Contacts")
+        val now = System.currentTimeMillis()
+        cache?.let { if (now - cacheAt < 60_000) return it }
         val out = ArrayList<Contact>()
-        val uri = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(name))
         ctx.contentResolver.query(
-            uri, arrayOf(Phone.CONTACT_ID, Phone.RAW_CONTACT_ID, Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null
+            Phone.CONTENT_URI, arrayOf(Phone.CONTACT_ID, Phone.RAW_CONTACT_ID, Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null
         )?.use { c ->
             while (c.moveToNext()) {
-                out.add(Contact(c.getLong(0), c.getLong(1), c.getString(2) ?: "", c.getString(3) ?: ""))
+                val num = c.getString(3) ?: continue
+                if (num.isBlank()) continue
+                out.add(Contact(c.getLong(0), c.getLong(1), c.getString(2) ?: "", num))
             }
         }
-        return out.filter { it.number.isNotBlank() }.distinctBy { it.number.filter { ch -> ch.isDigit() }.takeLast(10) }
+        val list = out.distinctBy { it.id.toString() + "|" + it.number.filter { ch -> ch.isDigit() }.takeLast(10) }
+        cache = list
+        cacheAt = now
+        return list
     }
+
+    private fun norm(s: String) = s.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim().replace(Regex("\\s+"), " ")
+
+    private fun lev(a: String, b: String): Int {
+        val d = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = d[0]
+            d[0] = i
+            for (j in 1..b.length) {
+                val tmp = d[j]
+                d[j] = minOf(d[j] + 1, d[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
+                prev = tmp
+            }
+        }
+        return d[b.length]
+    }
+
+    /** How well a contact name matches what the user said, 0..100. */
+    fun score(query: String, name: String): Int {
+        val q = norm(query)
+        val n = norm(name)
+        if (q.isEmpty() || n.isEmpty()) return 0
+        val qc = q.replace(" ", "")
+        val nc = n.replace(" ", "")
+        if (nc == qc) return 100
+        var best = 0
+        if (nc.startsWith(qc) || qc.startsWith(nc)) best = maxOf(best, 85)
+        if (nc.contains(qc)) best = maxOf(best, 75)
+        val qt = q.split(" ")
+        val nt = n.split(" ")
+        if (qt.all { t -> nt.any { it.startsWith(t) } }) best = maxOf(best, 72)
+        val overlap = qt.count { t -> nt.any { it == t || (t.length >= 3 && it.startsWith(t)) } }
+        best = maxOf(best, 60 * overlap / qt.size)
+        val maxLen = maxOf(qc.length, nc.length)
+        val sim = 1f - lev(qc, nc).toFloat() / maxLen
+        if (sim >= 0.7f) best = maxOf(best, (sim * 80).toInt())
+        return best
+    }
+
+    /** Contacts that match a spoken name, best first (handles spelling differences). */
+    fun contacts(name: String): List<Contact> = ranked(name).filter { it.second >= 55 }.map { it.first }
+
+    fun ranked(name: String): List<Pair<Contact, Int>> =
+        allContacts().map { it to score(name, it.name) }.filter { it.second > 0 }.sortedByDescending { it.second }
 
     fun nameForNumber(number: String): String? {
         if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
@@ -75,6 +131,7 @@ class PhoneData(private val ctx: Context) {
                 .build()
         )
         ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+        cache = null
         return "$name ($number) contact save ho gaya."
     }
 
@@ -108,12 +165,14 @@ class PhoneData(private val ctx: Context) {
         }
         if (ops.isEmpty()) return "Kya badalna hai, naam ya number?"
         ctx.contentResolver.applyBatch(ContactsContract.AUTHORITY, ops)
+        cache = null
         return "Contact update ho gaya."
     }
 
     fun deleteContact(c: Contact): String {
         need(Manifest.permission.WRITE_CONTACTS, "Contacts delete karne")
         val n = ctx.contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, c.id), null, null)
+        cache = null
         return if (n > 0) "${c.name} contact delete ho gaya." else "Delete nahi hua."
     }
 

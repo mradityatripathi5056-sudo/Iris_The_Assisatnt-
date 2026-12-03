@@ -35,6 +35,8 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         fun keepListening(minutes: Int)
         fun setChat(name: String?)
         fun afterAnswer()
+        /** Iris named this person in the last minute and the user then said yes. */
+        fun askedAndAgreed(who: String): Boolean
     }
 
     private data class Pending(val key: String, val at: Long)
@@ -140,10 +142,15 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     }
 
     /** null = go ahead. Otherwise the text to send back to the model. */
-    private fun needConfirm(key: String, summary: String, confirmed: Boolean): String? {
+    private fun needConfirm(key: String, summary: String, confirmed: Boolean, who: String = ""): String? {
         val now = SystemClock.elapsedRealtime()
         val p = pending
         if (confirmed && p != null && p.key == key && now - p.at < 120_000 && host.saidYesSince(p.at)) {
+            pending = null
+            return null
+        }
+        // Iris already asked in her own words ("X ko bhej doon?") and the user said yes to that
+        if (confirmed && who.isNotBlank() && host.askedAndAgreed(who)) {
             pending = null
             return null
         }
@@ -218,14 +225,24 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     private fun pickContact(name: String): PhoneData.Contact {
         val t = name.trim()
         if (t.isEmpty()) throw Exception("Kaunsa contact? Naam batao.")
-        val list = data.contacts(t)
-        if (list.isEmpty()) throw Exception("'$t' naam ka contact nahi mila. User se poochho.")
-        val exact = list.filter { it.name.equals(t, true) }
-        val pick = if (exact.size == 1) exact else list
-        if (pick.size > 1) {
-            throw Exception("Kai contact mile: " + pick.take(6).joinToString("; ") { "${it.name} (${it.number})" } + ". User se poochho kaunsa.")
+        val ranked = data.ranked(t)
+        val best = ranked.firstOrNull()
+        if (best == null || best.second < 55) {
+            val near = ranked.take(4).filter { it.second >= 30 }
+            if (near.isNotEmpty()) {
+                throw Exception("'$t' naam ka contact pakka nahi mila. Milte-julte naam: " +
+                    near.joinToString("; ") { "${it.first.name} (${it.first.number})" } + ". User se poochho kaunsa.")
+            }
+            throw Exception("'$t' naam ka koi contact phone mein nahi mila. User se number poochho.")
         }
-        return pick[0]
+        // several numbers or close names: let the user choose, unless one is clearly the best
+        val close = ranked.filter { it.second >= best.second - 8 }
+        val people = close.map { it.first.name }.distinct()
+        if (close.size == 1 || (people.size == 1 && close.map { it.first.number.filter { ch -> ch.isDigit() }.takeLast(10) }.distinct().size == 1)) {
+            return best.first
+        }
+        if (best.second >= 95 && people.size > 1 && close.count { it.second >= 95 } == 1) return best.first
+        throw Exception("Kai contact mile: " + close.take(6).joinToString("; ") { "${it.first.name} (${it.first.number})" } + ". User se poochho kaunsa.")
     }
 
     private fun resolve(to: String): Pair<String, String> {
@@ -238,7 +255,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
 
     private fun findContact(name: String): String {
         if (name.isBlank()) return "Naam batao."
-        val list = data.contacts(name)
+        val list = data.ranked(name).filter { it.second >= 40 }.map { it.first }
         if (list.isEmpty()) return "'$name' naam ka contact nahi mila."
         return list.take(8).joinToString("; ") { "${it.name}: ${it.number}" }
     }
@@ -270,7 +287,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     private fun call(to: String, confirmed: Boolean): String {
         if (!granted(Manifest.permission.CALL_PHONE)) return "Call ki permission nahi hai."
         val (cname, num) = resolve(to)
-        needConfirm("call|$num", "$cname ($num) ko call karoon?", confirmed)?.let { return it }
+        needConfirm("call|$num", "$cname ($num) ko call karoon?", confirmed, cname)?.let { return it }
         launch(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(num))))
         return "$cname ko call laga diya."
     }
@@ -291,7 +308,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         if (msg.isBlank()) return "Message khali hai."
         if (!granted(Manifest.permission.SEND_SMS)) return "SMS ki permission nahi hai."
         val (cname, num) = resolve(to)
-        needConfirm("sms|$num|$msg", "SMS $cname ($num) ko: \"$msg\". Bhej doon?", confirmed)?.let { return it }
+        needConfirm("sms|$num|$msg", "SMS $cname ($num) ko: \"$msg\". Bhej doon?", confirmed, cname)?.let { return it }
         val sms = smsManager()
         sms.sendMultipartTextMessage(num, null, sms.divideMessage(msg), null, null)
         return "SMS $cname ko bhej diya."
@@ -312,7 +329,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         if (msg.isBlank()) return "Message khali hai. User se poochho kya bhejna hai."
         val (cname, num) = resolve(to)
         val wa = waNumber(num)
-        needConfirm("wa|$wa|$msg", "WhatsApp par $cname ($num) ko: \"$msg\". Bhej doon?", confirmed)?.let { return it }
+        needConfirm("wa|$wa|$msg", "WhatsApp par $cname ($num) ko: \"$msg\". Bhej doon?", confirmed, cname)?.let { return it }
         val pkg = waPkg() ?: return "WhatsApp install nahi hai."
         val p = pc() ?: return noAcc
         launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$wa&text=" + Uri.encode(msg))).setPackage(pkg))
@@ -324,7 +341,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         if (msg.isBlank()) return "Message khali hai."
         val c = WhatsHub.find(to) ?: return "Is naam ki koi recent WhatsApp chat nahi mili. send_whatsapp use karo."
         if (c.reply == null) return "Is chat ka reply button nahi mila. send_whatsapp use karo."
-        needConfirm("war|${c.name}|$msg", "WhatsApp par ${c.name}${if (c.group) " group" else ""} ko reply: \"$msg\". Bhej doon?", confirmed)?.let { return it }
+        needConfirm("war|${c.name}|$msg", "WhatsApp par ${c.name}${if (c.group) " group" else ""} ko reply: \"$msg\". Bhej doon?", confirmed, c.name)?.let { return it }
         return if (WhatsHub.reply(ctx, c, msg)) "Reply ${c.name} ko bhej diya." else "Reply nahi gaya. send_whatsapp try karo."
     }
 
@@ -347,7 +364,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     private fun whatsappCall(to: String, video: Boolean, confirmed: Boolean): String {
         val (cname, num) = resolve(to)
         val kind = if (video) "video" else "voice"
-        needConfirm("wac|$num|$video", "$cname ko WhatsApp $kind call karoon?", confirmed)?.let { return it }
+        needConfirm("wac|$num|$video", "$cname ko WhatsApp $kind call karoon?", confirmed, cname)?.let { return it }
         val pkg = waPkg() ?: return "WhatsApp install nahi hai."
         val p = pc() ?: return noAcc
         launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=" + waNumber(num))).setPackage(pkg))

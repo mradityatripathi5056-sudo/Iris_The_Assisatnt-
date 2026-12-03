@@ -90,6 +90,7 @@ class AssistantService : Service() {
     private val lock = Any()
     private val exec = Executors.newSingleThreadExecutor()
     private val heard = CopyOnWriteArrayList<Pair<Long, String>>()
+    private val said = CopyOnWriteArrayList<Pair<Long, String>>()
     private val userLine = StringBuilder()
     private val botLine = StringBuilder()
     private val main = Handler(Looper.getMainLooper())
@@ -327,6 +328,18 @@ class AssistantService : Service() {
         override fun afterAnswer() {
             main.postDelayed({ endSession("call uthayi") }, 400)
         }
+        override fun askedAndAgreed(who: String): Boolean {
+            val now = SystemClock.elapsedRealtime()
+            val tokens = who.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+            if (tokens.isEmpty()) return false
+            // the assistant's speech is split into small pieces; look at a rolling window of them
+            val recent = said.filter { now - it.first < 90_000 }
+            for (i in recent.indices.reversed()) {
+                val window = recent.subList(maxOf(0, i - 6), i + 1).joinToString("") { it.second }.lowercase()
+                if (tokens.any { window.contains(it) }) return saidYes(recent[i].first)
+            }
+            return false
+        }
     }
 
     /** Starts a conversation. eventText is sent as the first message (typed command or phone event). */
@@ -349,6 +362,7 @@ class AssistantService : Service() {
             idleLimit = if (eventText != null && eventText.startsWith("[EVENT")) 20_000L else 30_000L
             ringingSession = ringing
             heard.clear()
+            said.clear()
             if (!ringing) {
                 chime()
                 enterCallAudio()
@@ -512,6 +526,8 @@ class AssistantService : Service() {
                 }
             }
             synchronized(botLine) { botLine.append(t) }
+            said.add(SystemClock.elapsedRealtime() to t)
+            while (said.size > 300) said.removeAt(0)
         }
 
         override fun onToolCall(id: String, name: String, args: JSONObject) {
