@@ -35,6 +35,7 @@ class PhoneControl : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         EventLog.add("Phone control (Accessibility) on")
+        AssistantService.instance?.phoneControlReady()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}

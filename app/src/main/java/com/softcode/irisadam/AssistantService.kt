@@ -107,7 +107,7 @@ class AssistantService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
-        orb = Orb(applicationContext) { main.post { endSession("orb") } }
+        orb = Orb(applicationContext) { main.post { sideButton() } }
         running = true
         instance = this
     }
@@ -227,6 +227,8 @@ class AssistantService : Service() {
         }
         micOn = true
         micThread = Thread({ micLoop(rec) }, "iris-mic").apply { start() }
+        orb.show(if (Now.persona == "Adam") Theme.adam else Theme.iris)
+        orb.state(Orb.State.IDLE)
     }
 
     /** A phone or WhatsApp call is going on (not ours): stop listening so we never record calls. */
@@ -363,11 +365,23 @@ class AssistantService : Service() {
             if (eventText != null) g.sendText(eventText)
             g.connect()
             orb.show(if (p == "Adam") Theme.adam else Theme.iris)
+            orb.color(if (p == "Adam") Theme.adam else Theme.iris)
             orb.state(Orb.State.CONNECTING)
             status(if (p == "Adam") "Adam jud raha hai..." else "Iris jud rahi hai...")
         }
         main.removeCallbacks(watchdog)
         main.postDelayed(watchdog, 1000)
+    }
+
+    /** Side button: start talking, or stop if already talking. */
+    private fun sideButton() {
+        if (live != null) endSession("side button")
+        else trigger(Now.persona, null, null, false)
+    }
+
+    /** Called when phone control turns on, so the side button can appear. */
+    fun phoneControlReady() {
+        if (micOn) main.post { orb.show(if (Now.persona == "Adam") Theme.adam else Theme.iris) }
     }
 
     /** Typed command from the app. */
@@ -587,7 +601,7 @@ class AssistantService : Service() {
             ring.clear()
             mode = Mode.WAKE
         }
-        orb.hide()
+        orb.state(Orb.State.IDLE)
         main.removeCallbacks(watchdog)
         if (micOn) idleStatus() else Now.state = Now.State.SLEEP
         if (reason != "bye") EventLog.add("Baat khatam ($reason)")
@@ -659,6 +673,7 @@ class AssistantService : Service() {
         ns = null
         wake?.close()
         wake = null
+        orb.hide()
         try {
             wakeLock?.let { if (it.isHeld) it.release() }
         } catch (_: Exception) {
