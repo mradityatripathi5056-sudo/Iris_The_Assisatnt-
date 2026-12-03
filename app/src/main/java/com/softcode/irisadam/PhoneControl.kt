@@ -32,9 +32,6 @@ class PhoneControl : AccessibilityService() {
         )
     }
 
-    @Volatile
-    private var nodes: List<AccessibilityNodeInfo> = emptyList()
-
     override fun onServiceConnected() {
         instance = this
         EventLog.add("Phone control (Accessibility) on")
@@ -64,119 +61,291 @@ class PhoneControl : AccessibilityService() {
     private val blockedMsg = "Ye bank/payment/trading app hai. Isme main kuch nahi karti/karta, user khud kare."
 
     // ---------------------------------------------------------------- reading
+    // The screen is turned into a short numbered list of things that can be tapped or typed into,
+    // plus plain texts. Numbers are only trusted while the screen has not changed.
 
-    fun readScreen(): String {
-        if (blocked()) return blockedMsg
-        val root = rootInActiveWindow ?: return "Screen nahi padh paaye (koi window nahi mili)."
+    class El(val node: AccessibilityNodeInfo, val kind: String, val label: String, val pos: String)
+
+    @Volatile private var els: List<El> = emptyList()
+    @Volatile private var sig = 0
+
+    private fun screenSize(): Pair<Int, Int> {
+        val wm = getSystemService(android.view.WindowManager::class.java)
+        return if (Build.VERSION.SDK_INT >= 30) {
+            val b = wm.maximumWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val m = android.util.DisplayMetrics()
+            @Suppress("DEPRECATION")
+            wm.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+    }
+
+    private fun roots(): List<AccessibilityNodeInfo> {
         val out = ArrayList<AccessibilityNodeInfo>()
-        walk(root, out, 0)
-        nodes = out
-        val sb = StringBuilder("App: ").append(root.packageName).append('\n')
-        for (i in out.indices) {
-            sb.append('[').append(i).append("] ").append(describe(out[i])).append('\n')
-            if (sb.length > 7000) {
+        try {
+            val (sw, sh) = screenSize()
+            val r = Rect()
+            val list = windows.filter {
+                when (it.type) {
+                    android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION -> true
+                    android.view.accessibility.AccessibilityWindowInfo.TYPE_SYSTEM -> {
+                        it.getBoundsInScreen(r)
+                        r.height() > sh * 0.3f && r.width() > sw * 0.5f
+                    }
+                    else -> false
+                }
+            }.sortedByDescending { it.layer }
+            for (w in list.take(3)) w.root?.let { out.add(it) }
+        } catch (_: Exception) {
+        }
+        if (out.isEmpty()) rootInActiveWindow?.let { out.add(it) }
+        return out
+    }
+
+    private fun childTexts(n: AccessibilityNodeInfo, out: MutableList<String>, depth: Int) {
+        if (depth > 6 || out.size >= 3) return
+        for (i in 0 until n.childCount) {
+            val c = n.getChild(i) ?: continue
+            if (!c.isVisibleToUser) continue
+            val t = c.text?.toString()?.trim().orEmpty().ifEmpty { c.contentDescription?.toString()?.trim().orEmpty() }
+            if (t.isNotEmpty() && out.size < 3) out.add(t.replace('\n', ' ').take(40))
+            childTexts(c, out, depth + 1)
+        }
+    }
+
+    private fun pos(n: AccessibilityNodeInfo, sw: Int, sh: Int): String {
+        val r = Rect()
+        n.getBoundsInScreen(r)
+        val v = when {
+            r.centerY() < sh / 3 -> "top"
+            r.centerY() > sh * 2 / 3 -> "bottom"
+            else -> "middle"
+        }
+        val h = when {
+            r.centerX() < sw / 3 -> "left"
+            r.centerX() > sw * 2 / 3 -> "right"
+            else -> "center"
+        }
+        return "$v-$h"
+    }
+
+    private fun collect(n: AccessibilityNodeInfo, out: MutableList<El>, inAction: Boolean, depth: Int, sw: Int, sh: Int) {
+        if (depth > 50 || out.size >= 120) return
+        if (!n.isVisibleToUser) return
+        val text = n.text?.toString()?.trim().orEmpty()
+        val desc = n.contentDescription?.toString()?.trim().orEmpty()
+        val action = n.isClickable || n.isLongClickable || n.isEditable || n.isCheckable
+        if (action) {
+            val kind = when {
+                n.isPassword -> "Password"
+                n.isEditable -> "Input"
+                n.isCheckable -> if (n.isChecked) "Switch ON" else "Switch OFF"
+                else -> "Button"
+            }
+            var label = when {
+                n.isPassword -> "(chhupa hua, isme kuch mat bharo)"
+                n.isEditable -> {
+                    val hint = n.hintText?.toString().orEmpty()
+                    (if (hint.isNotEmpty()) "$hint: " else "") + "'" + text + "'"
+                }
+                text.isNotEmpty() -> text
+                desc.isNotEmpty() -> desc
+                else -> {
+                    val l = ArrayList<String>()
+                    childTexts(n, l, 0)
+                    l.joinToString(" · ").ifEmpty { n.viewIdResourceName?.substringAfter(":id/").orEmpty().ifEmpty { "(bina naam)" } }
+                }
+            }
+            label = label.replace('\n', ' ')
+            if (label.length > 80) label = label.take(80) + "..."
+            out.add(El(n, kind, label, pos(n, sw, sh)))
+        } else if (!inAction && (text.isNotEmpty() || desc.isNotEmpty())) {
+            var label = text.ifEmpty { desc }.replace('\n', ' ')
+            if (label.length > 80) label = label.take(80) + "..."
+            out.add(El(n, "Text", label, pos(n, sw, sh)))
+        }
+        for (i in 0 until n.childCount) {
+            val c = n.getChild(i) ?: continue
+            collect(c, out, inAction || action, depth + 1, sw, sh)
+        }
+    }
+
+    private fun snapshot(): List<El> {
+        val (sw, sh) = screenSize()
+        val out = ArrayList<El>()
+        for (r in roots()) collect(r, out, false, 0, sw, sh)
+        return out
+    }
+
+    private fun sigOf(l: List<El>): Int = l.joinToString("|") { it.kind + it.label }.hashCode()
+
+    private fun format(l: List<El>): String {
+        val sb = StringBuilder("App: ").append(currentPackage()).append('\n')
+        for (i in l.indices) {
+            val e = l[i]
+            sb.append('[').append(i).append("] ").append(e.kind).append(" '").append(e.label).append("' (").append(e.pos).append(")\n")
+            if (sb.length > 4500) {
                 sb.append("... (aur bhi hai, scroll karke dekho)")
                 break
             }
         }
-        if (out.isEmpty()) sb.append("Screen par padhne layak kuch nahi mila. look_at_screen try karo.")
+        if (l.isEmpty()) sb.append("Screen par padhne layak kuch nahi mila. look_at_screen try karo.")
         return sb.toString()
     }
 
-    private fun walk(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
-        if (depth > 45 || out.size >= 220) return
-        if (!n.isVisibleToUser) return
-        val text = n.text?.toString()?.trim().orEmpty()
-        val desc = n.contentDescription?.toString()?.trim().orEmpty()
-        val useful = text.isNotEmpty() || desc.isNotEmpty() || n.isEditable || n.isCheckable ||
-            (n.isClickable && !n.viewIdResourceName.isNullOrEmpty())
-        if (useful) out.add(n)
-        for (i in 0 until n.childCount) {
-            val c = n.getChild(i) ?: continue
-            walk(c, out, depth + 1)
-        }
+    fun readScreen(): String {
+        if (blocked()) return blockedMsg
+        val s = snapshot()
+        els = s
+        sig = sigOf(s)
+        return format(s)
     }
 
-    private fun describe(n: AccessibilityNodeInfo): String {
-        if (n.isPassword) return "Password field (chhupa hua, isme kuch mat bharo)"
-        val text = n.text?.toString()?.trim().orEmpty()
-        val desc = n.contentDescription?.toString()?.trim().orEmpty()
-        val id = n.viewIdResourceName?.substringAfter(":id/").orEmpty()
-        var label = when {
-            text.isNotEmpty() -> text
-            desc.isNotEmpty() -> desc
-            else -> id
+    /** Waits for the screen to settle after an action, then returns it. */
+    fun screenAfterAction(): String {
+        SystemClock.sleep(300)
+        var last = sigOf(snapshot())
+        val end = SystemClock.elapsedRealtime() + 1800
+        while (SystemClock.elapsedRealtime() < end) {
+            SystemClock.sleep(250)
+            val now = sigOf(snapshot())
+            if (now == last) break
+            last = now
         }
-        if (label.length > 90) label = label.take(90) + "..."
-        label = label.replace('\n', ' ')
-        return when {
-            n.isEditable -> {
-                val hint = n.hintText?.toString().orEmpty()
-                "Input" + (if (hint.isNotEmpty()) " ($hint)" else "") + ": '" + text + "'"
-            }
-            n.isCheckable -> (if (n.isChecked) "Switch ON: " else "Switch OFF: ") + label
-            n.isClickable -> "Button: $label"
-            else -> "Text: $label"
+        if (blocked()) return blockedMsg
+        return "Nayi screen (read_screen dobara mat karo):\n" + readScreen()
+    }
+
+    fun waitForPackage(pkg: String, timeoutMs: Long): Boolean {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < end) {
+            if (currentPackage() == pkg) return true
+            SystemClock.sleep(100)
         }
+        return false
     }
 
     // ---------------------------------------------------------------- acting
 
-    private fun find(target: String): AccessibilityNodeInfo? {
+    private fun stale(cur: List<El>): String {
+        els = cur
+        sig = sigOf(cur)
+        return "Screen badal gayi thi, isliye tap NAHI kiya. Nayi screen:\n" + format(cur) + "\nAb sahi number chuno."
+    }
+
+    /** Picks an element by number (from the last screen) or by its text. Returns the element or a message. */
+    private fun pick(target: String, cur: List<El>, onlyInputs: Boolean): Any {
         val t = target.trim()
-        if (t.isEmpty()) return null
-        t.toIntOrNull()?.let { idx -> return nodes.getOrNull(idx) }
-        val root = rootInActiveWindow ?: return null
-        val found = root.findAccessibilityNodeInfosByText(t).filter { it.isVisibleToUser }
-        val exact = found.firstOrNull {
-            it.text?.toString()?.equals(t, true) == true || it.contentDescription?.toString()?.equals(t, true) == true
+        val idx = t.toIntOrNull()
+        if (idx != null) {
+            if (sigOf(cur) != sig || idx !in els.indices) return stale(cur)
+            return els[idx]
         }
-        if (exact != null) return exact
-        if (found.isNotEmpty()) return found.firstOrNull { it.isClickable } ?: found[0]
-        val all = ArrayList<AccessibilityNodeInfo>()
-        walk(root, all, 0)
-        val low = t.lowercase()
-        return all.firstOrNull {
-            it.viewIdResourceName?.lowercase()?.contains(low) == true ||
-                it.contentDescription?.toString()?.lowercase()?.contains(low) == true
+        val q = t.lowercase()
+        val scored = ArrayList<Triple<Int, El, Int>>()
+        cur.forEachIndexed { i, e ->
+            if (onlyInputs && e.kind != "Input") return@forEachIndexed
+            val l = e.label.lowercase().trim('\'')
+            var sc = when {
+                l == q -> 30
+                l.startsWith(q) -> 20
+                l.contains(q) -> 10
+                else -> 0
+            }
+            if (sc > 0) {
+                if (e.kind != "Text") sc += 5
+                scored.add(Triple(i, e, sc))
+            }
         }
+        els = cur
+        sig = sigOf(cur)
+        if (scored.isEmpty()) return "'$t' screen par nahi mila. Screen:\n" + format(cur)
+        val best = scored.maxOf { it.third }
+        val top = scored.filter { it.third == best }
+        if (top.size > 1) {
+            return "'$t' ${top.size} jagah mila: " + top.take(6).joinToString("; ") { "[${it.first}] ${it.second.kind} '${it.second.label}' (${it.second.pos})" } +
+                ". Sahi number ke saath dobara tap karo."
+        }
+        return top[0].second
     }
 
     fun tap(target: String): String {
         if (blocked()) return blockedMsg
-        val node = find(target) ?: return "'$target' screen par nahi mila. Pehle read_screen karo."
-        return if (click(node)) "Tap kar diya." else "Tap nahi hua."
+        if (target.isBlank()) return "Kya tap karna hai?"
+        val r = pick(target, snapshot(), false)
+        if (r is String) return r
+        val el = r as El
+        if (!click(el.node)) return "Tap nahi hua."
+        return "Tap kiya: '${el.label}'.\n" + screenAfterAction()
+    }
+
+    /** Taps a point from a screenshot, x and y from 0 to 1000. */
+    fun tapPoint(x: Int, y: Int): String {
+        if (blocked()) return blockedMsg
+        val (sw, sh) = screenSize()
+        val px = sw * x.coerceIn(0, 1000) / 1000f
+        val py = sh * y.coerceIn(0, 1000) / 1000f
+        if (!gesture(px, py, px, py, 60)) return "Tap nahi hua."
+        return "Point par tap kiya.\n" + screenAfterAction()
     }
 
     private fun click(node: AccessibilityNodeInfo): Boolean {
-        var c: AccessibilityNodeInfo? = node
-        while (c != null && !c.isClickable) c = c.parent
-        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+        if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
         val r = Rect()
         node.getBoundsInScreen(r)
+        val (sw, sh) = screenSize()
+        var c = node.parent
+        var depth = 0
+        while (c != null && depth < 4) {
+            if (c.isClickable) {
+                val pr = Rect()
+                c.getBoundsInScreen(pr)
+                if (pr.contains(r.centerX(), r.centerY()) && pr.width().toLong() * pr.height() < sw.toLong() * sh * 0.4) {
+                    if (c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+                break
+            }
+            c = c.parent
+            depth++
+        }
+        if (r.isEmpty) return false
         return gesture(r.exactCenterX(), r.exactCenterY(), r.exactCenterX(), r.exactCenterY(), 60)
     }
 
     fun typeText(text: String, target: String): String {
         if (blocked()) return blockedMsg
-        var node: AccessibilityNodeInfo? = if (target.isNotBlank()) find(target) else null
-        if (node != null && !node.isEditable) {
-            click(node)
-            SystemClock.sleep(400)
-            node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+        val cur = snapshot()
+        var node: AccessibilityNodeInfo? = null
+        if (target.isNotBlank()) {
+            val r = pick(target, cur, target.trim().toIntOrNull() == null)
+            if (r is String) return r
+            node = (r as El).node
+            if (!node.isEditable) {
+                click(node)
+                SystemClock.sleep(400)
+                node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            }
         }
         if (node == null) node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         if (node == null) {
-            val all = ArrayList<AccessibilityNodeInfo>()
-            rootInActiveWindow?.let { walk(it, all, 0) }
-            node = all.firstOrNull { it.isEditable }
+            val inputs = cur.filter { it.kind == "Input" }
+            if (inputs.size > 1) {
+                els = cur
+                sig = sigOf(cur)
+                return "Kai input box hain: " + inputs.take(5).joinToString("; ") { "[${cur.indexOf(it)}] '${it.label}' (${it.pos})" } +
+                    ". target mein number do."
+            }
+            node = inputs.firstOrNull()?.node
         }
         val n = node ?: return "Type karne ki jagah (input box) nahi mili."
         if (n.isPassword) return "Password field mein main type nahi karti/karta."
         val args = Bundle()
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         if (!n.isFocused) n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        return if (n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) "Likh diya." else "Type nahi hua."
+        if (!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return "Type nahi hua."
+        return "Likh diya.\n" + screenAfterAction()
     }
 
     fun scroll(direction: String): String {
@@ -184,13 +353,14 @@ class PhoneControl : AccessibilityService() {
         val d = direction.lowercase()
         if (d == "up" || d == "down") {
             val all = ArrayList<AccessibilityNodeInfo>()
-            rootInActiveWindow?.let { collectScrollable(it, all, 0) }
+            for (r in roots()) collectScrollable(r, all, 0)
             val best = all.maxByOrNull { val r = Rect(); it.getBoundsInScreen(r); r.width() * r.height() }
             val action = if (d == "down") AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
-            if (best != null && best.performAction(action)) return "Scroll kar diya."
+            if (best != null && best.performAction(action)) return "Scroll kiya.\n" + screenAfterAction()
         }
-        val w = resources.displayMetrics.widthPixels.toFloat()
-        val h = resources.displayMetrics.heightPixels.toFloat()
+        val (sw, sh) = screenSize()
+        val w = sw.toFloat()
+        val h = sh.toFloat()
         val ok = when (d) {
             "down" -> gesture(w / 2, h * 0.72f, w / 2, h * 0.28f, 350)
             "up" -> gesture(w / 2, h * 0.28f, w / 2, h * 0.72f, 350)
@@ -198,7 +368,7 @@ class PhoneControl : AccessibilityService() {
             "right" -> gesture(w * 0.15f, h / 2, w * 0.85f, h / 2, 300)
             else -> return "Direction up, down, left ya right."
         }
-        return if (ok) "Scroll kar diya." else "Scroll nahi hua."
+        return if (ok) "Scroll kiya.\n" + screenAfterAction() else "Scroll nahi hua."
     }
 
     private fun collectScrollable(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
@@ -229,7 +399,8 @@ class PhoneControl : AccessibilityService() {
             "power" -> GLOBAL_ACTION_POWER_DIALOG
             else -> return "Button: back, home, recents, notifications, quick_settings, lock, screenshot, power."
         }
-        return if (performGlobalAction(action)) "Ho gaya." else "Nahi hua."
+        if (!performGlobalAction(action)) return "Nahi hua."
+        return if (button.lowercase() in listOf("back", "home", "recents", "notifications", "quick_settings")) "Ho gaya.\n" + screenAfterAction() else "Ho gaya."
     }
 
     /** Finds a visible element whose text, description or id contains one of the words, and taps it. */
@@ -287,7 +458,7 @@ class PhoneControl : AccessibilityService() {
             val byId = root.findAccessibilityNodeInfosByViewId("$pkg:id/send")
             val btn = byId.firstOrNull { it.isVisibleToUser } ?: run {
                 val all = ArrayList<AccessibilityNodeInfo>()
-                walk(root, all, 0)
+                walkAll(root, all, 0)
                 all.firstOrNull {
                     val d = it.contentDescription?.toString()?.lowercase().orEmpty()
                     d == "send" || d == "भेजें"

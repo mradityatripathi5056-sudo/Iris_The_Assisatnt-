@@ -60,6 +60,7 @@ class GeminiLive(
         private set
     @Volatile private var everReady = false
     @Volatile private var closedByUs = false
+    @Volatile private var fastVad = true
     private val pending = ArrayList<String>()
 
     val model: String get() = routes.getOrNull(idx)?.model ?: ""
@@ -113,6 +114,12 @@ class GeminiLive(
         }
         val r = reason.lowercase()
         val route = routes.getOrNull(idx)
+        if (!wasReady && fastVad && (r.contains("realtime") || r.contains("activity") || r.contains("sensitivity") || r.contains("invalid json") || r.contains("unknown name"))) {
+            EventLog.add("Fast listening setting is model par nahi chali, normal setting se dobara")
+            fastVad = false
+            connect()
+            return
+        }
         if (!wasReady && useSearch && (r.contains("search") || r.contains("tool"))) {
             EventLog.add("Google Search is model par nahi chala, bina search ke dobara")
             useSearch = false
@@ -152,6 +159,18 @@ class GeminiLive(
             .put("inputAudioTranscription", JSONObject())
             .put("outputAudioTranscription", JSONObject())
             .put("contextWindowCompression", JSONObject().put("slidingWindow", JSONObject()))
+        if (fastVad) {
+            // answer sooner after the user stops talking
+            setup.put(
+                "realtimeInputConfig", JSONObject().put(
+                    "automaticActivityDetection", JSONObject()
+                        .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
+                        .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
+                        .put("prefixPaddingMs", 100)
+                        .put("silenceDurationMs", 450)
+                )
+            )
+        }
         return JSONObject().put("setup", setup)
     }
 

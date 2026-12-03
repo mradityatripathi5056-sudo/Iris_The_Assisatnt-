@@ -59,6 +59,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         "read_screen" -> pc()?.let { info + it.readScreen() } ?: noAcc
         "look_at_screen" -> lookAtScreen()
         "tap" -> pc()?.tap(a.optString("target")) ?: noAcc
+        "tap_point" -> pc()?.tapPoint(a.optInt("x", -1), a.optInt("y", -1)) ?: noAcc
         "type_text" -> pc()?.typeText(a.optString("text"), a.optString("target")) ?: noAcc
         "scroll" -> pc()?.scroll(a.optString("direction", "down")) ?: noAcc
         "press" -> pc()?.press(a.optString("button")) ?: noAcc
@@ -185,10 +186,15 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         if (name.isBlank()) return "App ka naam batao."
         val ri = findApp(name) ?: return "'$name' naam ka app nahi mila."
         val pm = ctx.packageManager
-        val i = pm.getLaunchIntentForPackage(ri.activityInfo.packageName) ?: return "Ye app khul nahi raha."
+        val pkg = ri.activityInfo.packageName
+        val i = pm.getLaunchIntentForPackage(pkg) ?: return "Ye app khul nahi raha."
         launch(i)
-        SystemClock.sleep(1500)
-        return ri.loadLabel(pm).toString() + " khol diya."
+        val p = pc() ?: run {
+            SystemClock.sleep(1200)
+            return ri.loadLabel(pm).toString() + " khol diya."
+        }
+        p.waitForPackage(pkg, 3500)
+        return ri.loadLabel(pm).toString() + " khul gaya.\n" + p.screenAfterAction()
     }
 
     private fun lookAtScreen(): String {

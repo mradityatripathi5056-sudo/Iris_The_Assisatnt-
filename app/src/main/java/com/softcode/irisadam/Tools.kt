@@ -37,9 +37,11 @@ object Tools {
     fun declarations(): JSONArray = JSONArray()
         // screen and apps
         .put(f("open_app", "Open an installed app by name, e.g. WhatsApp, YouTube, Camera, Settings.", mapOf("name" to s("app name")), listOf("name")))
-        .put(f("read_screen", "Read what is on the screen now as a numbered list of texts, buttons and inputs."))
+        .put(f("read_screen", "Read the screen as a numbered list of buttons, inputs and texts with their position. Not needed right after open_app, tap, type_text, scroll or press: those already return the new screen."))
         .put(f("look_at_screen", "Take a screenshot and look at it (photos, videos, games, or when read_screen is not enough)."))
-        .put(f("tap", "Tap an element on screen.", mapOf("target" to s("element number from read_screen like '12', or the visible text")), listOf("target")))
+        .put(f("tap", "Tap an element on screen.", mapOf("target" to s("element number from the latest screen list like '12' (best), or the exact visible text")), listOf("target")))
+        .put(f("tap_point", "Tap a point seen in look_at_screen. x and y from 0 to 1000 (0,0 = top-left of the screen). Use only when tap by number or text is not possible.",
+            mapOf("x" to i("0-1000 from left"), "y" to i("0-1000 from top")), listOf("x", "y")))
         .put(f("type_text", "Type text into an input box.", mapOf("text" to s("text to type"), "target" to s("optional element number or text of the input box")), listOf("text")))
         .put(f("scroll", "Scroll the screen.", mapOf("direction" to p("STRING", "direction", listOf("up", "down", "left", "right"))), listOf("direction")))
         .put(f("press", "Press a system button.", mapOf("button" to p("STRING", "button", listOf("back", "home", "recents", "notifications", "quick_settings", "lock", "screenshot", "power"))), listOf("button")))
