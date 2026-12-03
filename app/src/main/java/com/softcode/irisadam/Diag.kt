@@ -57,10 +57,13 @@ object Diag {
         }
     }
 
-    fun read(): String = try {
-        File(dir ?: return "", "diag.txt").takeIf { it.exists() }?.readText() ?: ""
-    } catch (_: Exception) {
-        ""
+    fun read(): String {
+        val d = dir ?: return ""
+        return try {
+            File(d, "diag.txt").takeIf { it.exists() }?.readText() ?: ""
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     /** First lines of a crash that has not been shown to the user yet. */
