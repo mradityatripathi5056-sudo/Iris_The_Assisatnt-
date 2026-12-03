@@ -2,6 +2,9 @@ package com.softcode.irisadam
 
 import android.Manifest
 import android.app.SearchManager
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,11 +17,13 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
 import android.provider.AlarmClock
+import android.provider.ContactsContract
 import android.provider.MediaStore
 import android.provider.Settings
 import android.telephony.SmsManager
 import android.view.KeyEvent
 import org.json.JSONObject
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -77,9 +82,14 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         "look_at_screen" -> lookAtScreen()
         "tap" -> pc()?.tap(a.optString("target")) ?: noAcc
         "tap_point" -> pc()?.tapPoint(a.optInt("x", -1), a.optInt("y", -1)) ?: noAcc
-        "type_text" -> pc()?.typeText(a.optString("text"), a.optString("target")) ?: noAcc
+        "type_text" -> pc()?.typeText(a.optString("text"), a.optString("target"), a.optBoolean("submit")) ?: noAcc
         "scroll" -> pc()?.scroll(a.optString("direction", "down")) ?: noAcc
         "press" -> pc()?.press(a.optString("button")) ?: noAcc
+        "lock_phone" -> lockPhone()
+        "app_guide" -> appGuide(a.optString("app"))
+        "open_settings" -> openSettings(a.optString("page"), a.optString("app"))
+        "send_photo" -> sendPhoto(a.optString("to"), a.optString("source", "screenshot"), a.optString("caption"), a.optString("app"),
+            a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
 
         "find_contact" -> findContact(a.optString("name"))
         "add_contact" -> addContact(a.optString("name"), a.optString("number"))
@@ -232,7 +242,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
 
     @Volatile private var failedUnlocks = 0
 
-    private val uiTools = setOf("open_app", "read_screen", "look_at_screen", "tap", "tap_point", "type_text", "scroll", "take_photo", "whatsapp_call", "chat_send")
+    private val uiTools = setOf("open_app", "read_screen", "look_at_screen", "tap", "tap_point", "type_text", "scroll", "take_photo", "whatsapp_call", "chat_send", "send_photo", "open_settings")
 
     // ---------------------------------------------------------------- apps and screen
 
@@ -262,19 +272,212 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         return best
     }
 
+    /** Installed package for an app name: guide aliases first (insta, yt, hotstar...), then app labels. */
+    private fun pkgFor(name: String): String? {
+        val pm = ctx.packageManager
+        for (g in AppGuide.matches(ctx, name)) {
+            g.pkgs.firstOrNull { installed(it) && pm.getLaunchIntentForPackage(it) != null }?.let { return it }
+        }
+        return findApp(name)?.activityInfo?.packageName
+    }
+
+    private fun guideFor(pkg: String, name: String): String {
+        val g = AppGuide.forPackage(ctx, pkg) ?: AppGuide.matches(ctx, name).firstOrNull() ?: return ""
+        return "\nAPP GUIDE (${g.name}):\n" + g.text.take(1600) + "\n"
+    }
+
     private fun openApp(name: String): String {
         if (name.isBlank()) return "App ka naam batao."
-        val ri = findApp(name) ?: return "'$name' naam ka app nahi mila."
         val pm = ctx.packageManager
-        val pkg = ri.activityInfo.packageName
+        val pkg = pkgFor(name) ?: return "'$name' naam ka app phone mein nahi mila. Play Store se install karna ho to user se poochho."
+        val label = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { name }
         val i = pm.getLaunchIntentForPackage(pkg) ?: return "Ye app khul nahi raha."
         launch(i)
         val p = pc() ?: run {
             SystemClock.sleep(1200)
-            return ri.loadLabel(pm).toString() + " khol diya."
+            return "$label khol diya." + guideFor(pkg, name)
         }
         p.waitForPackage(pkg, 3500)
-        return ri.loadLabel(pm).toString() + " khul gaya.\n" + p.screenAfterAction()
+        return "$label khul gaya." + guideFor(pkg, name) + "\n" + p.screenAfterAction()
+    }
+
+    private fun appGuide(app: String): String {
+        val general = "GENERAL TIPS:\n" + AppGuide.general(ctx)
+        if (app.isBlank() || AppGuide.norm(app) in listOf("general", "any", "all")) return general
+        val g = AppGuide.matches(ctx, app).firstOrNull()
+            ?: pkgFor(app)?.let { AppGuide.forPackage(ctx, it) }
+            ?: return "'$app' ki guide nahi hai. General tips se kaam karo aur read_screen se buttons dekho.\n" + general
+        return "APP GUIDE (${g.name}):\n" + g.text + "\n\n" + general
+    }
+
+    private fun lockPhone(): String {
+        if (LockActivity.locked(ctx)) return "Phone pehle se lock hai."
+        if (Build.VERSION.SDK_INT < 28) return "Is phone (Android 8) par main lock nahi kar sakti. User power button dabaye."
+        val p = pc() ?: return noAcc
+        LockActivity.close()
+        return if (p.press("lock").startsWith("Ho gaya")) "Phone lock kar diya. Ek chhoti line bolo aur end_conversation karo." else "Lock nahi hua."
+    }
+
+    private fun openSettings(page: String, app: String): String {
+        val k = page.trim().lowercase().replace(' ', '_').replace('-', '_')
+        val appPkg = if (app.isNotBlank()) pkgFor(app) else null
+        if (app.isNotBlank() && appPkg == null && k in listOf("apps", "app_info", "notifications")) return "'$app' app nahi mila."
+        val tries = ArrayList<Intent>()
+        fun add(action: String) = tries.add(Intent(action))
+        when (k) {
+            "wifi", "wi_fi" -> add(Settings.ACTION_WIFI_SETTINGS)
+            "bluetooth" -> add(Settings.ACTION_BLUETOOTH_SETTINGS)
+            "mobile_data", "mobile_network", "sim", "network" -> {
+                add(Settings.ACTION_DATA_ROAMING_SETTINGS); add(Settings.ACTION_WIRELESS_SETTINGS)
+            }
+            "data_usage" -> {
+                if (Build.VERSION.SDK_INT >= 28) add(Settings.ACTION_DATA_USAGE_SETTINGS)
+                add(Settings.ACTION_DATA_ROAMING_SETTINGS)
+            }
+            "hotspot" -> {
+                tries.add(Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"))
+                add("android.settings.TETHER_SETTINGS"); add(Settings.ACTION_WIRELESS_SETTINGS)
+            }
+            "airplane" -> add(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            "display" -> add(Settings.ACTION_DISPLAY_SETTINGS)
+            "night_light", "eye_comfort" -> { add("android.settings.NIGHT_DISPLAY_SETTINGS"); add(Settings.ACTION_DISPLAY_SETTINGS) }
+            "wallpaper" -> tries.add(Intent(Intent.ACTION_SET_WALLPAPER))
+            "sound", "ringtone" -> add(Settings.ACTION_SOUND_SETTINGS)
+            "dnd" -> { add("android.settings.ZEN_MODE_SETTINGS"); add(Settings.ACTION_SOUND_SETTINGS) }
+            "notifications" -> {
+                if (appPkg != null) tries.add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, appPkg))
+                add("android.settings.NOTIFICATION_SETTINGS")
+            }
+            "battery" -> { add(Intent.ACTION_POWER_USAGE_SUMMARY); add(Settings.ACTION_BATTERY_SAVER_SETTINGS) }
+            "battery_saver" -> add(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            "storage" -> add(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            "apps", "app_info" -> {
+                if (appPkg != null) tries.add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$appPkg")))
+                add(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)
+            }
+            "default_apps" -> add(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+            "location", "gps" -> add(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            "security", "lock_screen" -> add(Settings.ACTION_SECURITY_SETTINGS)
+            "privacy", "permissions" -> add(Settings.ACTION_PRIVACY_SETTINGS)
+            "accounts" -> add(Settings.ACTION_SYNC_SETTINGS)
+            "language" -> add(Settings.ACTION_LOCALE_SETTINGS)
+            "keyboard" -> add(Settings.ACTION_INPUT_METHOD_SETTINGS)
+            "date_time", "time" -> add(Settings.ACTION_DATE_SETTINGS)
+            "accessibility" -> add(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "developer" -> add(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+            "about", "phone_info" -> add(Settings.ACTION_DEVICE_INFO_SETTINGS)
+            "nfc" -> add(Settings.ACTION_NFC_SETTINGS)
+            "vpn" -> add(Settings.ACTION_VPN_SETTINGS)
+            "cast", "screen_cast" -> add(Settings.ACTION_CAST_SETTINGS)
+            "update", "system_update" -> add("android.settings.SYSTEM_UPDATE_SETTINGS")
+        }
+        add(Settings.ACTION_SETTINGS)
+        var opened = false
+        for (i in tries) {
+            try {
+                launch(i)
+                opened = true
+                break
+            } catch (e: ActivityNotFoundException) {
+            } catch (e: SecurityException) {
+            }
+        }
+        if (!opened) return "Settings nahi khul paayi."
+        val p = pc() ?: return "Settings khol di."
+        SystemClock.sleep(900)
+        return "Settings khul gayi" + (if (k.isNotBlank()) " ($k)" else "") + ". Badalne se pehle user se pucho agar ye lock, security, account ya reset se juda ho.\n" + p.screenAfterAction()
+    }
+
+    // ---------------------------------------------------------------- pictures
+
+    private fun latestImage(screenshotsOnly: Boolean): Uri? {
+        val perm = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES else Manifest.permission.READ_EXTERNAL_STORAGE
+        if (!granted(perm)) throw Exception("Photos ki permission nahi hai. User ko bolo Iris app > Permissions mein Photos allow kare.")
+        val col = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val pathCol = if (Build.VERSION.SDK_INT >= 29) MediaStore.Images.Media.RELATIVE_PATH else MediaStore.Images.Media.DATA
+        val sel = if (screenshotsOnly) "($pathCol LIKE ? OR ${MediaStore.Images.Media.DISPLAY_NAME} LIKE ?)" else null
+        val args = if (screenshotsOnly) arrayOf("%Screenshot%", "Screenshot%") else null
+        ctx.contentResolver.query(col, arrayOf(MediaStore.Images.Media._ID), sel, args, MediaStore.Images.Media.DATE_ADDED + " DESC")?.use { c ->
+            if (c.moveToFirst()) return ContentUris.withAppendedId(col, c.getLong(0))
+        }
+        return null
+    }
+
+    private fun grabScreen(): File {
+        val p = pc() ?: throw Exception(noAcc)
+        if (Build.VERSION.SDK_INT < 30) throw Exception("Is phone par screenshot bhejna nahi hota (Android 11+ chahiye). last_screenshot try karo.")
+        if (p.blocked()) throw Exception("Ye bank/payment app ki screen hai, iska screenshot nahi bhejungi.")
+        val latch = CountDownLatch(1)
+        var bytes: ByteArray? = null
+        p.screenshot(2400, 90) {
+            bytes = it
+            latch.countDown()
+        }
+        latch.await(6, TimeUnit.SECONDS)
+        val b = bytes ?: throw Exception("Screenshot nahi mila (ye app screenshot block karta hai).")
+        val f = ShareProvider.newFile(ctx, "jpg")
+        f.writeBytes(b)
+        return f
+    }
+
+    private fun copyToShare(src: Uri): File {
+        val f = ShareProvider.newFile(ctx, "jpg")
+        ctx.contentResolver.openInputStream(src)?.use { input -> f.outputStream().use { input.copyTo(it) } }
+            ?: throw Exception("Photo padh nahi paaye.")
+        return f
+    }
+
+    private fun sendPhoto(to: String, source: String, caption: String, app: String, confirmed: Boolean, dictated: Boolean): String {
+        val src = source.trim().lowercase().ifBlank { "screenshot" }
+        val what = when (src) {
+            "last_photo" -> "gallery ki aakhri photo"
+            "last_screenshot" -> "aakhri screenshot"
+            else -> "abhi ki screen ka screenshot"
+        }
+        val toWa = app.isBlank() || AppGuide.norm(app).startsWith("whatsapp") || AppGuide.norm(app) == "wa"
+        if (toWa) {
+            if (to.isBlank()) return "Kisko bhejun? User se naam poochho."
+            val (cname, num) = resolve(to)
+            needConfirm("photo|$num|$src", "$cname ko WhatsApp par $what bhejun?", confirmed, cname, dictated = dictated)?.let { return it }
+            val pkg = waPkg() ?: return "WhatsApp install nahi hai."
+            val f = pictureFile(src)
+            val uri = ShareProvider.uri(ctx, f)
+            val i = Intent(Intent.ACTION_SEND).setType("image/jpeg").setPackage(pkg)
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra("jid", waNumber(num) + "@s.whatsapp.net")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            i.clipData = ClipData.newRawUri("photo", uri)
+            if (caption.isNotBlank()) i.putExtra(Intent.EXTRA_TEXT, caption)
+            launch(i)
+            val p = pc() ?: return "Photo $cname ki WhatsApp chat mein taiyaar hai, user Send dabaye."
+            if (p.waitAndClickSend(pkg, 8000)) return "$cname ko WhatsApp par $what bhej diya."
+            return "Photo $cname ke liye WhatsApp mein khul gayi par Send button nahi mila. Is screen par Send tap karo.\n" + p.screenAfterAction()
+        }
+        val pkg = pkgFor(app) ?: return "'$app' app nahi mila."
+        val who = to.ifBlank { "" }
+        needConfirm("photo|$pkg|$who|$src", "$app par ${if (who.isBlank()) "" else "$who ko "}$what bhejun?", confirmed, who, dictated = dictated)?.let { return it }
+        val f = pictureFile(src)
+        val uri = ShareProvider.uri(ctx, f)
+        val i = Intent(Intent.ACTION_SEND).setType("image/jpeg").setPackage(pkg)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        i.clipData = ClipData.newRawUri("photo", uri)
+        if (caption.isNotBlank()) i.putExtra(Intent.EXTRA_TEXT, caption)
+        try {
+            launch(i)
+        } catch (e: ActivityNotFoundException) {
+            return "$app photo share nahi leta."
+        }
+        val p = pc() ?: return "$app mein share screen khul gayi, user chat chune aur Send dabaye."
+        SystemClock.sleep(1500)
+        return "$app mein photo share screen khul gayi." + (if (who.isNotBlank()) " Ab '$who' ko chuno aur Send dabao." else " Ab chat chuno aur Send dabao.") +
+            "\n" + p.screenAfterAction()
+    }
+
+    private fun pictureFile(src: String): File = when (src) {
+        "last_photo" -> copyToShare(latestImage(false) ?: throw Exception("Gallery mein koi photo nahi mili."))
+        "last_screenshot" -> copyToShare(latestImage(true) ?: throw Exception("Koi screenshot nahi mila."))
+        else -> grabScreen()
     }
 
     private fun lookAtScreen(): String {
@@ -439,14 +642,48 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         val kind = if (video) "video" else "voice"
         needConfirm("wac|$num|$video", "$cname ko WhatsApp $kind call karoon?", confirmed, cname, dictated = dictated)?.let { return it }
         val pkg = waPkg() ?: return "WhatsApp install nahi hai."
+        // 1) WhatsApp's own call entry in the phone's contacts: starts the call directly
+        waCallRow(pkg, num, video)?.let { (id, mime) ->
+            try {
+                launch(Intent(Intent.ACTION_VIEW).setDataAndType(ContentUris.withAppendedId(ContactsContract.Data.CONTENT_URI, id), mime).setPackage(pkg))
+                SystemClock.sleep(1500)
+                pc()?.clickAny(listOf("android:id/button1"), 1200, "com.whatsapp")
+                return "$cname ko WhatsApp $kind call laga diya."
+            } catch (e: Exception) {
+                // fall back to the chat screen
+            }
+        }
+        // 2) open the chat and tap the call button in the top bar
         val p = pc() ?: return noAcc
         launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=" + waNumber(num))).setPackage(pkg))
-        SystemClock.sleep(2000)
-        val words = if (video) listOf("video call", "वीडियो कॉल") else listOf("voice call", "audio call", "वॉइस कॉल")
-        if (!p.clickAny(words, 6000, "com.whatsapp")) return "Chat khul gayi, lekin call button nahi mila. User ko bolo khud dabaye."
+        p.waitForPackage(pkg, 4000)
+        SystemClock.sleep(900)
+        if (!p.tapCallButton(pkg, video, 6000)) {
+            return "Chat khul gayi, lekin $kind call button nahi mila. Screen dekh kar ${if (video) "video camera" else "phone"} wala icon (upar right) tap karo.\n" + p.screenAfterAction()
+        }
         SystemClock.sleep(1200)
         p.clickAny(listOf("android:id/button1"), 1500, "com.whatsapp")
         return "$cname ko WhatsApp $kind call laga diya."
+    }
+
+    /** The contacts row WhatsApp adds for calling this number, with its call type. */
+    private fun waCallRow(pkg: String, num: String, video: Boolean): Pair<Long, String>? {
+        if (!granted(Manifest.permission.READ_CONTACTS)) return null
+        val last10 = num.filter { it.isDigit() }.takeLast(10)
+        if (last10.length < 10) return null
+        val base = if (pkg == "com.whatsapp.w4b") "vnd.android.cursor.item/vnd.com.whatsapp.w4b" else "vnd.android.cursor.item/vnd.com.whatsapp"
+        val mime = base + if (video) ".video.call" else ".voip.call"
+        try {
+            ctx.contentResolver.query(ContactsContract.Data.CONTENT_URI, arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DATA1),
+                ContactsContract.Data.MIMETYPE + "=?", arrayOf(mime), null)?.use { c ->
+                while (c.moveToNext()) {
+                    val d1 = c.getString(1) ?: continue
+                    if (d1.substringBefore("@").filter { it.isDigit() }.endsWith(last10)) return c.getLong(0) to mime
+                }
+            }
+        } catch (e: Exception) {
+        }
+        return null
     }
 
     private fun chatMode(contact: String, auto: Boolean, minutes: Int): String {
@@ -908,9 +1145,17 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
 
     private fun openLink(url: String): String {
         val u = url.trim()
-        if (!u.startsWith("https://") && !u.startsWith("http://")) return "Sirf http/https link khol sakte hain."
-        launch(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
-        return "Khol diya."
+        val scheme = u.substringBefore(":").lowercase()
+        val ok = scheme in setOf("https", "http", "market", "geo", "google.navigation", "tg", "mailto", "spotify", "vnd.youtube")
+        if (!ok) return "Ye link nahi khol sakti. Sirf https, maps (geo, google.navigation), market, mailto, tg links."
+        try {
+            launch(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+        } catch (e: ActivityNotFoundException) {
+            return "Is link ko kholne wala app phone mein nahi hai."
+        }
+        val p = pc() ?: return "Khol diya."
+        SystemClock.sleep(1500)
+        return "Khol diya.\n" + p.screenAfterAction()
     }
 
     private fun status(): String {

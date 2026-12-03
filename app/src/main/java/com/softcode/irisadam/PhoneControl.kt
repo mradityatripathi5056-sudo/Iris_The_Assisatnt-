@@ -28,7 +28,8 @@ class PhoneControl : AccessibilityService() {
             "paytm", "phonepe", "com.google.android.apps.nbu.paisa", "bhim", "upi", "bank", "sbi",
             "hdfc", "icici", "axis", "kotak", "yono", "mobikwik", "dreamplug", "cred", "groww",
             "zerodha", "upstox", "angelbroking", "angelone", "dhan", "metatrader", "net.metaquotes",
-            "amazon.pay", "freecharge", "bajajfinserv", "pnb", "canara", "bankofbaroda", "unionbank"
+            "amazon.pay", "freecharge", "bajajfinserv", "pnb", "canara", "bankofbaroda", "unionbank",
+            "dream11", "mpl.androidapp", "rummy", "walletnfcrel"
         )
     }
 
@@ -315,7 +316,7 @@ class PhoneControl : AccessibilityService() {
         return gesture(r.exactCenterX(), r.exactCenterY(), r.exactCenterX(), r.exactCenterY(), 60)
     }
 
-    fun typeText(text: String, target: String): String {
+    fun typeText(text: String, target: String, submit: Boolean = false): String {
         if (blocked()) return blockedMsg
         val cur = snapshot()
         var node: AccessibilityNodeInfo? = null
@@ -346,6 +347,12 @@ class PhoneControl : AccessibilityService() {
         args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         if (!n.isFocused) n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         if (!n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return "Type nahi hua."
+        if (submit) {
+            SystemClock.sleep(250)
+            val ok = Build.VERSION.SDK_INT >= 30 &&
+                n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+            return (if (ok) "Likh kar Enter / Search daba diya.\n" else "Likh diya, par Enter nahi dabaa. Suggestion ya search button tap karo.\n") + screenAfterAction()
+        }
         return "Likh diya.\n" + screenAfterAction()
     }
 
@@ -607,8 +614,42 @@ class PhoneControl : AccessibilityService() {
         return false
     }
 
-    /** Screenshot as a small JPEG (Android 11+). */
-    fun screenshot(cb: (ByteArray?) -> Unit) {
+    /** Taps WhatsApp's voice or video call button in the chat's top bar. */
+    fun tapCallButton(pkg: String, video: Boolean, timeoutMs: Long): Boolean {
+        val exact = if (video) listOf("video call", "वीडियो कॉल") else listOf("voice call", "audio call", "वॉइस कॉल")
+        val ids = if (video) listOf("video_call", "videocall") else listOf("voice_call", "audio_call", "voip_call", "menuitem_call")
+        val h = resources.displayMetrics.heightPixels
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        var first = true
+        while (SystemClock.elapsedRealtime() < end) {
+            if (!first) SystemClock.sleep(400)
+            first = false
+            val root = rootInActiveWindow ?: continue
+            if (root.packageName?.toString() != pkg) continue
+            val all = ArrayList<AccessibilityNodeInfo>()
+            walkAll(root, all, 0)
+            val r = Rect()
+            fun label(n: AccessibilityNodeInfo) = (n.contentDescription ?: n.text)?.toString()?.lowercase()?.trim().orEmpty()
+            val top = all.filter { it.isVisibleToUser && run { it.getBoundsInScreen(r); r.top < h * 0.2 } }
+            val hit = top.firstOrNull { n -> label(n) in exact || ids.any { id -> n.viewIdResourceName.orEmpty().endsWith(id) } }
+            if (hit != null && click(hit)) return true
+            // newer layout: one "Call" button that opens a voice / video choice
+            val one = top.firstOrNull { label(it) == "call" || label(it) == "कॉल" }
+            if (one != null && click(one)) {
+                SystemClock.sleep(800)
+                val menu = ArrayList<AccessibilityNodeInfo>()
+                rootInActiveWindow?.let { walkAll(it, menu, 0) }
+                val opt = menu.firstOrNull { it.isVisibleToUser && label(it) in exact }
+                if (opt != null && click(opt)) return true
+                if (!video) return true
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+        }
+        return false
+    }
+
+    /** Screenshot as a JPEG (Android 11+). */
+    fun screenshot(maxSide: Int = 1024, quality: Int = 70, cb: (ByteArray?) -> Unit) {
         if (Build.VERSION.SDK_INT < 30) {
             cb(null)
             return
@@ -623,12 +664,12 @@ class PhoneControl : AccessibilityService() {
                         cb(null)
                         return
                     }
-                    val scale = 1024f / maxOf(bmp.width, bmp.height)
+                    val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
                     val small = if (scale < 1f)
                         Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
                     else bmp
                     val bos = ByteArrayOutputStream()
-                    small.compress(Bitmap.CompressFormat.JPEG, 70, bos)
+                    small.compress(Bitmap.CompressFormat.JPEG, quality, bos)
                     cb(bos.toByteArray())
                 } catch (e: Exception) {
                     cb(null)

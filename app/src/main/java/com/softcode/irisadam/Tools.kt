@@ -37,15 +37,30 @@ object Tools {
 
     fun declarations(): JSONArray = JSONArray()
         // screen and apps
-        .put(f("open_app", "Open an installed app by name, e.g. WhatsApp, YouTube, Camera, Settings.", mapOf("name" to s("app name")), listOf("name")))
+        .put(f("open_app", "Open an installed app by name or nickname (insta, yt, hotstar...). The result includes an APP GUIDE: where that app's buttons, tabs and menus are.", mapOf("name" to s("app name")), listOf("name")))
+        .put(f("app_guide", "How to use an app: where its buttons, tabs and menus are, plus direct links, for 140 common Indian apps. Call before working inside an app you have no guide for yet. app='general' gives general tips.",
+            mapOf("app" to s("app name, e.g. Instagram, Swiggy, Settings, general")), listOf("app")))
         .put(f("read_screen", "Read the screen as a numbered list of buttons, inputs and texts with their position. Not needed right after open_app, tap, type_text, scroll or press: those already return the new screen."))
         .put(f("look_at_screen", "Take a screenshot and look at it (photos, videos, games, or when read_screen is not enough)."))
         .put(f("tap", "Tap an element on screen.", mapOf("target" to s("element number from the latest screen list like '12' (best), or the exact visible text")), listOf("target")))
         .put(f("tap_point", "Tap a point seen in look_at_screen. x and y from 0 to 1000 (0,0 = top-left of the screen). Use only when tap by number or text is not possible.",
             mapOf("x" to i("0-1000 from left"), "y" to i("0-1000 from top")), listOf("x", "y")))
-        .put(f("type_text", "Type text into an input box.", mapOf("text" to s("text to type"), "target" to s("optional element number or text of the input box")), listOf("text")))
+        .put(f("type_text", "Type text into an input box.", mapOf("text" to s("text to type"), "target" to s("optional element number or text of the input box"),
+            "submit" to b("true to press Enter / Search on the keyboard after typing (search boxes, address bars)")), listOf("text")))
         .put(f("scroll", "Scroll the screen.", mapOf("direction" to p("STRING", "direction", listOf("up", "down", "left", "right"))), listOf("direction")))
-        .put(f("press", "Press a system button.", mapOf("button" to p("STRING", "button", listOf("back", "home", "recents", "notifications", "quick_settings", "lock", "screenshot", "power"))), listOf("button")))
+        .put(f("press", "Press a system button. screenshot = save a screenshot to the gallery.", mapOf("button" to p("STRING", "button", listOf("back", "home", "recents", "notifications", "quick_settings", "lock", "screenshot", "power"))), listOf("button")))
+        .put(f("lock_phone", "Lock the phone screen now (user says: lock the phone, phone lock karo, screen band karo)."))
+        .put(f("open_settings", "Open a phone Settings page directly.", mapOf(
+            "page" to p("STRING", "settings page", listOf("main", "wifi", "bluetooth", "mobile_network", "data_usage", "hotspot", "airplane", "display", "night_light",
+                "wallpaper", "sound", "dnd", "notifications", "battery", "battery_saver", "storage", "apps", "default_apps", "location", "security", "privacy",
+                "accounts", "language", "keyboard", "date_time", "accessibility", "developer", "about", "nfc", "vpn", "cast", "update")),
+            "app" to s("app name, for page apps (app info: storage, cache, force stop, permissions) or notifications")), listOf("page")))
+        .put(f("send_photo", "Send a picture to someone: a screenshot of the current screen, the latest screenshot, or the latest photo in the gallery. WhatsApp by default.", mapOf(
+            "to" to s("contact name or number"),
+            "source" to p("STRING", "what to send", listOf("screenshot", "last_screenshot", "last_photo")),
+            "caption" to s("optional text with the picture"),
+            "app" to s("optional, default WhatsApp. Other apps (Telegram, Instagram, Gmail...) open their share screen"),
+            "confirmed" to confirmed, "user_dictated" to dictated), listOf("source")))
         // contacts
         .put(f("find_contact", "Find a contact's phone numbers by name.", mapOf("name" to s("contact name")), listOf("name")))
         .put(f("add_contact", "Save a new contact.", mapOf("name" to s("name"), "number" to s("phone number")), listOf("name", "number")))
@@ -63,7 +78,7 @@ object Tools {
         .put(f("send_whatsapp", "Send a WhatsApp message to anyone.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to", "message")))
         .put(f("whatsapp_reply", "Reply to someone who recently messaged on WhatsApp (works without opening WhatsApp).", mapOf("to" to s("chat name"), "message" to s("exact text"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to", "message")))
         .put(f("read_whatsapp", "Recent WhatsApp messages: one chat, or a list of chats with unread messages.", mapOf("chat" to s("optional chat or group name"))))
-        .put(f("whatsapp_call", "WhatsApp voice or video call.", mapOf("to" to s("contact name or number"), "video" to b("true for video call"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
+        .put(f("whatsapp_call", "WhatsApp voice call, or video call with video=true.", mapOf("to" to s("contact name or number"), "video" to b("true for video call"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
         .put(f("chat_mode", "Open a WhatsApp chat and follow it: new messages from that person come to you as events. auto=true means you chat with them yourself as Iris (the user's assistant) for some minutes without asking the user.",
             mapOf("contact" to s("contact or chat name, empty to stop"), "auto" to b("true = you reply on your own"), "minutes" to i("how long, 1-15, default 5")), listOf("contact")))
         .put(f("chat_send", "Send a message in the chat that chat_mode opened.", mapOf("message" to s("text"), "confirmed" to confirmed, "user_dictated" to b("true when the user told you what to say")), listOf("message")))

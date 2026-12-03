@@ -411,7 +411,7 @@ class MainActivity : Activity() {
 
         // permissions
         val p = section(col, "Permissions (sab OK hone chahiye)", true)
-        permRow(p, "Mic, contacts, SMS, call, calendar", {
+        permRow(p, "Mic, contacts, SMS, call, calendar, photos", {
             val need = basePerms().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
             if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 1)
         }) { basePerms().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }
@@ -470,6 +470,12 @@ class MainActivity : Activity() {
             val c = try { PhoneData(this).contactCount().toString() } catch (e: Exception) { e.message ?: "error" }
             val w = WhatsHub.all().size
             testTv.text = "Contacts mile: $c. WhatsApp chats (notification se): $w. Notification access: ${if (NotifListener.connected) "on" else "OFF"}."
+        }, lp(top = 6))
+        j.addView(button("Apps ki guide test") {
+            val pm = packageManager
+            val guides = AppGuide.list(this).filter { it.name != "General" && it.name != "Blocked apps" }
+            val mine = guides.filter { g -> g.pkgs.any { pk -> try { pm.getPackageInfo(pk, 0); true } catch (e: Exception) { false } } }
+            testTv.text = "Guide mein ${guides.size} apps. Aapke phone mein inme se ${mine.size}: " + mine.take(25).joinToString(", ") { it.name }
         }, lp(top = 6))
         j.addView(button("Background mein chalne do (battery / autostart)") {
             try {
@@ -549,7 +555,12 @@ class MainActivity : Activity() {
             Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG,
             Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR
         )
-        if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33) {
+            l.add(Manifest.permission.POST_NOTIFICATIONS)
+            l.add(Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            l.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
         return l
     }
 
