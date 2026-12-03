@@ -28,64 +28,74 @@ object Tools {
         return o
     }
 
-    private val confirmed = p("BOOLEAN", "true only after the user clearly said yes to this exact action")
+    private fun s(d: String) = p("STRING", d)
+    private fun i(d: String) = p("INTEGER", d)
+    private fun b(d: String) = p("BOOLEAN", d)
+    private val confirmed get() = b("true only after the user clearly said yes to this exact action")
+    private const val WHEN = "local date and time as 'YYYY-MM-DD HH:MM' (24h), or just 'HH:MM' for today"
 
     fun declarations(): JSONArray = JSONArray()
-        .put(f("open_app", "Open an installed app by its name, e.g. WhatsApp, YouTube, Camera, Settings.",
-            mapOf("name" to p("STRING", "app name")), listOf("name")))
+        // screen and apps
+        .put(f("open_app", "Open an installed app by name, e.g. WhatsApp, YouTube, Camera, Settings.", mapOf("name" to s("app name")), listOf("name")))
         .put(f("read_screen", "Read what is on the screen now as a numbered list of texts, buttons and inputs."))
-        .put(f("look_at_screen", "Take a screenshot and look at it, for images, videos, games or when read_screen is not enough."))
-        .put(f("tap", "Tap an element on screen.",
-            mapOf("target" to p("STRING", "element number from read_screen like '12', or the visible text")), listOf("target")))
-        .put(f("type_text", "Type text into an input box (search box, message box).",
-            mapOf(
-                "text" to p("STRING", "text to type"),
-                "target" to p("STRING", "optional element number or text of the input box")
-            ), listOf("text")))
-        .put(f("scroll", "Scroll the screen.",
-            mapOf("direction" to p("STRING", "direction", listOf("up", "down", "left", "right"))), listOf("direction")))
-        .put(f("press", "Press a system button.",
-            mapOf("button" to p("STRING", "button", listOf("back", "home", "recents", "notifications", "quick_settings", "lock", "screenshot", "power"))),
-            listOf("button")))
-        .put(f("find_contact", "Find a contact's phone numbers by name.",
-            mapOf("name" to p("STRING", "contact name")), listOf("name")))
-        .put(f("send_whatsapp", "Send a WhatsApp message. Ask the user to confirm first.",
-            mapOf(
-                "to" to p("STRING", "contact name or phone number"),
-                "message" to p("STRING", "exact message text"),
-                "confirmed" to confirmed
-            ), listOf("to", "message")))
-        .put(f("send_sms", "Send an SMS. Ask the user to confirm first.",
-            mapOf(
-                "to" to p("STRING", "contact name or phone number"),
-                "message" to p("STRING", "exact message text"),
-                "confirmed" to confirmed
-            ), listOf("to", "message")))
-        .put(f("make_call", "Make a phone call. Ask the user to confirm first.",
-            mapOf("to" to p("STRING", "contact name or phone number"), "confirmed" to confirmed), listOf("to")))
-        .put(f("read_notifications", "Read the latest notifications, optionally only from one app.",
-            mapOf("app" to p("STRING", "optional app name, e.g. WhatsApp"))))
-        .put(f("set_alarm", "Set an alarm.",
-            mapOf(
-                "hour" to p("INTEGER", "hour 0-23"),
-                "minute" to p("INTEGER", "minute 0-59"),
-                "label" to p("STRING", "optional label")
-            ), listOf("hour", "minute")))
-        .put(f("set_timer", "Start a timer.",
-            mapOf("seconds" to p("INTEGER", "length in seconds"), "label" to p("STRING", "optional label")), listOf("seconds")))
-        .put(f("flashlight", "Turn the torch on or off.",
-            mapOf("on" to p("BOOLEAN", "true = on")), listOf("on")))
-        .put(f("volume", "Change media volume.",
-            mapOf(
-                "action" to p("STRING", "action", listOf("up", "down", "mute", "unmute", "set")),
-                "level" to p("INTEGER", "0-100, only for set")
-            ), listOf("action")))
-        .put(f("media", "Control music or video playback.",
-            mapOf("action" to p("STRING", "action", listOf("play_pause", "next", "previous"))), listOf("action")))
-        .put(f("open_link", "Open a web link in the browser.",
-            mapOf("url" to p("STRING", "https link")), listOf("url")))
-        .put(f("youtube_search", "Search YouTube and open the results.",
-            mapOf("query" to p("STRING", "what to search")), listOf("query")))
-        .put(f("device_status", "Current time, date, battery and the app that is open."))
+        .put(f("look_at_screen", "Take a screenshot and look at it (photos, videos, games, or when read_screen is not enough)."))
+        .put(f("tap", "Tap an element on screen.", mapOf("target" to s("element number from read_screen like '12', or the visible text")), listOf("target")))
+        .put(f("type_text", "Type text into an input box.", mapOf("text" to s("text to type"), "target" to s("optional element number or text of the input box")), listOf("text")))
+        .put(f("scroll", "Scroll the screen.", mapOf("direction" to p("STRING", "direction", listOf("up", "down", "left", "right"))), listOf("direction")))
+        .put(f("press", "Press a system button.", mapOf("button" to p("STRING", "button", listOf("back", "home", "recents", "notifications", "quick_settings", "lock", "screenshot", "power"))), listOf("button")))
+        // contacts
+        .put(f("find_contact", "Find a contact's phone numbers by name.", mapOf("name" to s("contact name")), listOf("name")))
+        .put(f("add_contact", "Save a new contact.", mapOf("name" to s("name"), "number" to s("phone number")), listOf("name", "number")))
+        .put(f("update_contact", "Change a contact's name or number. Ask the user to confirm first.",
+            mapOf("name" to s("current contact name"), "new_name" to s("new name, optional"), "new_number" to s("new number, optional"), "confirmed" to confirmed), listOf("name")))
+        .put(f("delete_contact", "Delete a contact. Ask the user to confirm first.", mapOf("name" to s("contact name"), "confirmed" to confirmed), listOf("name")))
+        // calls
+        .put(f("call_log", "Recent calls.", mapOf("kind" to p("STRING", "which calls", listOf("all", "missed", "incoming", "outgoing")), "limit" to i("how many, default 8"))))
+        .put(f("make_call", "Make a phone call. Ask the user to confirm first.", mapOf("to" to s("contact name or phone number"), "confirmed" to confirmed), listOf("to")))
+        .put(f("answer_call", "Answer the call that is ringing now."))
+        .put(f("reject_call", "Decline the call that is ringing now."))
+        // messages
+        .put(f("send_sms", "Send an SMS. Ask the user to confirm first.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed), listOf("to", "message")))
+        .put(f("read_sms", "Read recent SMS (OTP messages are hidden).", mapOf("from" to s("optional sender name or number"), "limit" to i("how many, default 5"))))
+        .put(f("send_whatsapp", "Send a WhatsApp message to anyone by opening the chat. Ask the user to confirm first.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed), listOf("to", "message")))
+        .put(f("whatsapp_reply", "Reply to someone who recently messaged on WhatsApp, without opening WhatsApp. Ask the user to confirm first.", mapOf("to" to s("chat name as shown in the message"), "message" to s("exact text"), "confirmed" to confirmed), listOf("to", "message")))
+        .put(f("read_whatsapp", "Recent WhatsApp messages: one chat, or a list of chats with unread messages.", mapOf("chat" to s("optional chat or group name"))))
+        .put(f("whatsapp_call", "WhatsApp voice or video call. Ask the user to confirm first.", mapOf("to" to s("contact name or number"), "video" to b("true for video call"), "confirmed" to confirmed), listOf("to")))
+        .put(f("chat_mode", "Start or stop chat mode with one WhatsApp contact: their new messages are read out and the user replies by voice.", mapOf("contact" to s("chat name, empty to stop")), listOf("contact")))
+        .put(f("set_busy_mode", "Busy/driving mode: automatically reply once to personal WhatsApp chats.", mapOf("on" to b("on or off"), "message" to s("optional reply text")), listOf("on")))
+        .put(f("read_notifications", "Read the latest notifications, optionally from one app.", mapOf("app" to s("optional app name"))))
+        // time
+        .put(f("set_alarm", "Set an alarm in the clock app.", mapOf("hour" to i("0-23"), "minute" to i("0-59"), "label" to s("optional label")), listOf("hour", "minute")))
+        .put(f("set_timer", "Start a timer.", mapOf("seconds" to i("length in seconds"), "label" to s("optional label")), listOf("seconds")))
+        .put(f("add_reminder", "Remind the user later, by voice and notification.", mapOf("text" to s("what to remind"), "at" to s(WHEN), "in_minutes" to i("or: after how many minutes")), listOf("text")))
+        .put(f("list_reminders", "List upcoming reminders."))
+        .put(f("cancel_reminder", "Cancel a reminder.", mapOf("which" to s("words from the reminder text, or its id")), listOf("which")))
+        .put(f("calendar_events", "Calendar events.", mapOf("day" to s("'today', 'tomorrow' or 'YYYY-MM-DD'"), "days" to i("how many days, default 1"))))
+        .put(f("add_event", "Add a calendar event.", mapOf("title" to s("title"), "at" to s(WHEN), "minutes" to i("length, default 60")), listOf("title", "at")))
+        // notes and memory
+        .put(f("note_add", "Add an item to a note list (to-do, shopping...).", mapOf("text" to s("item"), "list" to s("list name, default 'todo'")), listOf("text")))
+        .put(f("note_list", "Read a note list, or all lists.", mapOf("list" to s("optional list name"))))
+        .put(f("note_remove", "Remove or tick off an item.", mapOf("which" to s("item number or words from it"), "list" to s("list name, default 'todo'")), listOf("which")))
+        .put(f("remember", "Remember a fact about the user for the future.", mapOf("fact" to s("the fact, in short")), listOf("fact")))
+        .put(f("forget", "Forget a remembered fact.", mapOf("what" to s("words from the fact")), listOf("what")))
+        .put(f("daily_brief", "Today's summary: time, battery, missed calls, unread WhatsApp, calendar, reminders, to-dos."))
+        // phone settings
+        .put(f("quick_toggle", "Switch a quick setting on or off.", mapOf("setting" to p("STRING", "setting", listOf("wifi", "bluetooth", "hotspot", "mobile_data", "airplane", "location", "auto_rotate", "battery_saver", "nfc"))), listOf("setting")))
+        .put(f("set_dnd", "Do Not Disturb on or off.", mapOf("on" to b("on or off")), listOf("on")))
+        .put(f("set_brightness", "Screen brightness.", mapOf("level" to i("0-100")), listOf("level")))
+        .put(f("flashlight", "Torch on or off.", mapOf("on" to b("true = on")), listOf("on")))
+        .put(f("volume", "Media volume.", mapOf("action" to p("STRING", "action", listOf("up", "down", "mute", "unmute", "set")), "level" to i("0-100, only for set")), listOf("action")))
+        .put(f("game_mode", "Game mode: DND on, full brightness, open the game. Never play online games for the user.", mapOf("on" to b("on or off"), "game" to s("optional game app name")), listOf("on")))
+        .put(f("run_routine", "Run a routine of several settings.", mapOf("name" to p("STRING", "routine", listOf("good_night", "good_morning", "driving", "meeting", "home"))), listOf("name")))
+        // media and places
+        .put(f("media", "Control playback.", mapOf("action" to p("STRING", "action", listOf("play_pause", "next", "previous"))), listOf("action")))
+        .put(f("play_music", "Play a song, artist or playlist.", mapOf("query" to s("what to play"), "app" to p("STRING", "app", listOf("any", "youtube_music", "spotify", "youtube"))), listOf("query")))
+        .put(f("take_photo", "Open the camera and take a photo.", mapOf("selfie" to b("true for front camera"))))
+        .put(f("maps", "Google Maps: navigate somewhere or search nearby places.", mapOf("query" to s("place or 'petrol pump near me'"), "navigate" to b("true to start navigation")), listOf("query")))
+        .put(f("open_link", "Open a web link.", mapOf("url" to s("https link")), listOf("url")))
+        .put(f("youtube_search", "Search YouTube.", mapOf("query" to s("what to search")), listOf("query")))
+        .put(f("device_status", "Current time, battery and the open app."))
+        // conversation
+        .put(f("keep_listening", "Keep the conversation open longer (chat, translator, long talk).", mapOf("minutes" to i("1-15")), listOf("minutes")))
         .put(f("end_conversation", "End the conversation after saying goodbye."))
 }

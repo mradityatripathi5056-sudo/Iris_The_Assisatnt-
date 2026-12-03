@@ -1,5 +1,6 @@
 package com.softcode.irisadam
 
+import android.content.Context
 import android.util.Base64
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,11 +14,13 @@ import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 /**
- * Gemini Live API over a WebSocket: streams mic audio up, plays the voice that comes back,
- * and hands tool calls to the app. Tries the next model if one is not available.
+ * Gemini Live API over a WebSocket. Streams mic audio up, plays the voice that comes back,
+ * hands tool calls to the app. If a model is missing or hits its limit, it switches to the
+ * next model (and then the backup API key) on its own, even in the middle of a conversation.
  */
 class GeminiLive(
-    private val apiKey: String,
+    private val ctx: Context,
+    keys: List<String>,
     models: List<String>,
     private val voice: String,
     private val system: String,
@@ -33,11 +36,20 @@ class GeminiLive(
         fun onInputText(t: String)
         fun onOutputText(t: String)
         fun onToolCall(id: String, name: String, args: JSONObject)
+        fun onSwitched(model: String)
         fun onClosed(reason: String, error: Boolean)
     }
 
-    private val models = models.map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
-    private var modelIdx = 0
+    private data class Route(val key: String, val model: String)
+
+    private val routes: List<Route> = run {
+        val ms = models.map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
+        val ks = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        val all = ks.flatMap { k -> ms.map { m -> Route(k, m) } }
+        val healthy = all.filter { Health.ok(ctx, it.key, it.model) }
+        healthy.ifEmpty { all }
+    }
+    private var idx = 0
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -46,19 +58,24 @@ class GeminiLive(
     @Volatile private var ws: WebSocket? = null
     @Volatile var ready = false
         private set
+    @Volatile private var everReady = false
     @Volatile private var closedByUs = false
     private val pending = ArrayList<String>()
 
-    val model: String get() = models.getOrElse(modelIdx) { "" }
+    val model: String get() = routes.getOrNull(idx)?.model ?: ""
 
     fun connect() {
+        val r = routes.getOrNull(idx)
+        if (r == null) {
+            l.onClosed("Koi model/API key nahi chala", true)
+            return
+        }
         ready = false
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta." +
-            "GenerativeService.BidiGenerateContent?key=" + URLEncoder.encode(apiKey, "UTF-8")
-        val req = Request.Builder().url(url).build()
-        ws = client.newWebSocket(req, object : WebSocketListener() {
+            "GenerativeService.BidiGenerateContent?key=" + URLEncoder.encode(r.key, "UTF-8")
+        ws = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                webSocket.send(setupJson().toString())
+                webSocket.send(setupJson(r.model).toString())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) = handle(text)
@@ -67,51 +84,64 @@ class GeminiLive(
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000, null)
-                ended(webSocket, "($code) $reason")
+                ended(webSocket, code, reason)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                val extra = response?.let { " HTTP ${it.code}" } ?: ""
-                ended(webSocket, (t.message ?: t.javaClass.simpleName) + extra)
+                ended(webSocket, response?.code ?: -1, (t.message ?: t.javaClass.simpleName))
             }
         })
     }
 
-    private fun ended(webSocket: WebSocket, reason: String) {
+    private fun isLimit(code: Int, r: String) =
+        code == 429 || listOf("quota", "exhausted", "rate limit", "rate_limit", "too many", "limit", "billing").any { r.contains(it) }
+
+    private fun isModelProblem(r: String) =
+        listOf("not found", "not supported", "unsupported", "invalid model", "model").any { r.contains(it) }
+
+    private fun isKeyProblem(code: Int, r: String) =
+        code == 401 || code == 403 || listOf("api key", "permission", "unauthenticated").any { r.contains(it) }
+
+    private fun ended(webSocket: WebSocket, code: Int, reason: String) {
         if (webSocket !== ws) return
         ws = null
-        val r = reason.lowercase()
-        if (!ready && !closedByUs) {
-            if (useSearch && (r.contains("search") || r.contains("tool"))) {
-                EventLog.add("Google Search tool is model par nahi chala, bina search ke dobara try")
-                useSearch = false
-                connect()
-                return
-            }
-            val modelProblem = r.contains("not found") || r.contains("not supported") ||
-                r.contains("unsupported") || r.contains("model")
-            if (modelProblem && modelIdx < models.size - 1) {
-                EventLog.add("Model '$model' nahi chala: $reason")
-                modelIdx++
-                EventLog.add("Ab '$model' try kar rahe hain")
-                connect()
-                return
-            }
-        }
+        val wasReady = ready
         ready = false
-        l.onClosed(reason, !closedByUs)
+        if (closedByUs) {
+            l.onClosed(reason, false)
+            return
+        }
+        val r = reason.lowercase()
+        val route = routes.getOrNull(idx)
+        if (!wasReady && useSearch && (r.contains("search") || r.contains("tool"))) {
+            EventLog.add("Google Search is model par nahi chala, bina search ke dobara")
+            useSearch = false
+            connect()
+            return
+        }
+        val switchable = isLimit(code, r) || (!wasReady && (isModelProblem(r) || isKeyProblem(code, r)))
+        if (switchable && route != null) {
+            Health.markBad(ctx, route.key, route.model, if (isLimit(code, r)) 60 else 24 * 60)
+            if (idx < routes.size - 1) {
+                EventLog.add("'${route.model}' nahi chala ($reason). Agla try kar rahe hain...")
+                idx++
+                connect()
+                if (wasReady || everReady) {
+                    sendText("[EVENT] Connection badla gaya. Baat wahin se aage badhao, user ko chhota sa bolo 'haan, boliye' agar kuch adhoora tha.")
+                }
+                l.onSwitched(model)
+                return
+            }
+            l.onClosed("Saare models ki limit khatam ya error: $reason", true)
+            return
+        }
+        l.onClosed("($code) $reason", true)
     }
 
-    private fun setupJson(): JSONObject {
+    private fun setupJson(model: String): JSONObject {
         val gen = JSONObject()
             .put("responseModalities", JSONArray().put("AUDIO"))
-            .put(
-                "speechConfig", JSONObject().put(
-                    "voiceConfig", JSONObject().put(
-                        "prebuiltVoiceConfig", JSONObject().put("voiceName", voice)
-                    )
-                )
-            )
+            .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))))
         val tools = JSONArray().put(JSONObject().put("functionDeclarations", functionDecls))
         if (useSearch) tools.put(JSONObject().put("googleSearch", JSONObject()))
         val setup = JSONObject()
@@ -131,6 +161,7 @@ class GeminiLive(
             val toSend: List<String>
             synchronized(pending) {
                 ready = true
+                everReady = true
                 toSend = ArrayList(pending)
                 pending.clear()
             }
@@ -176,24 +207,17 @@ class GeminiLive(
 
     fun sendAudio(buf: ByteArray, len: Int) {
         val b64 = Base64.encodeToString(buf, 0, len, Base64.NO_WRAP)
-        send(
-            JSONObject().put(
-                "realtimeInput", JSONObject().put(
-                    "audio", JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000")
-                )
-            )
-        )
+        send(JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject().put("data", b64).put("mimeType", "audio/pcm;rate=16000"))))
     }
 
     fun sendImage(jpeg: ByteArray) {
         val b64 = Base64.encodeToString(jpeg, Base64.NO_WRAP)
-        send(
-            JSONObject().put(
-                "realtimeInput", JSONObject().put(
-                    "video", JSONObject().put("data", b64).put("mimeType", "image/jpeg")
-                )
-            )
-        )
+        send(JSONObject().put("realtimeInput", JSONObject().put("video", JSONObject().put("data", b64).put("mimeType", "image/jpeg"))))
+    }
+
+    /** Typed command or phone event. */
+    fun sendText(t: String) {
+        send(JSONObject().put("realtimeInput", JSONObject().put("text", t)))
     }
 
     fun sendToolResponse(id: String, name: String, result: JSONObject) {
@@ -208,5 +232,19 @@ class GeminiLive(
             ws?.close(1000, "bye")
         } catch (_: Exception) {
         }
+    }
+
+    /** Remembers models/keys that hit a limit, and skips them for a while. */
+    object Health {
+        private fun p(ctx: Context) = ctx.getSharedPreferences("model_health", Context.MODE_PRIVATE)
+        private fun k(key: String, model: String) = key.takeLast(6) + "|" + model
+
+        fun ok(ctx: Context, key: String, model: String) = p(ctx).getLong(k(key, model), 0) < System.currentTimeMillis()
+
+        fun markBad(ctx: Context, key: String, model: String, minutes: Int) {
+            p(ctx).edit().putLong(k(key, model), System.currentTimeMillis() + minutes * 60_000L).apply()
+        }
+
+        fun reset(ctx: Context) = p(ctx).edit().clear().apply()
     }
 }

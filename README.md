@@ -1,6 +1,6 @@
 # Iris & Adam
 
-Android voice assistant jo pura phone chala sakta hai. "Iris" bolo to ladki ki aawaz, "Adam" bolo to ladke ki. Naam baat mein kahin bhi aa sakta hai: "Iris, WhatsApp kholo", "Adam bhai time kya hua".
+Android voice assistant jo pura phone chala sakta hai. Neon cyberpunk theme, animated Iris aur Adam. "Iris" bolo to ladki ki aawaz, "Adam" bolo to ladke ki. Naam baat mein kahin bhi aa sakta hai: "Iris, WhatsApp kholo", "Adam bhai time kya hua".
 
 Aawaz aur dimaag: Gemini Live API (aapki apni API key). Wake word: Vosk, phone par offline (Indian English model).
 

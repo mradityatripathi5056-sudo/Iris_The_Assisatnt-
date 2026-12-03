@@ -7,7 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /** Plays Gemini's 24 kHz voice. Can be cut off instantly when the user interrupts. */
-class AudioOut {
+class AudioOut(private val usage: Int = AudioAttributes.USAGE_VOICE_COMMUNICATION) {
     private val rate = 24000
     private val queue = LinkedBlockingQueue<ByteArray>()
     private val track: AudioTrack
@@ -20,7 +20,7 @@ class AudioOut {
         track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    .setUsage(usage)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
@@ -52,6 +52,7 @@ class AudioOut {
 
     fun play(pcm: ByteArray) {
         if (running) queue.offer(pcm)
+        Now.level = maxOf(Now.level, Orb.rms(pcm, pcm.size))
     }
 
     /** User started talking over the assistant: drop whatever is left. */

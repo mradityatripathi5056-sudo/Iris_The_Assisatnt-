@@ -11,15 +11,22 @@ class Prefs(ctx: Context) {
 
     var model: String
         get() = p.getString("model", DEFAULT_MODEL) ?: DEFAULT_MODEL
-        set(v) = p.edit().putString("model", v.trim().removePrefix("models/")).apply()
+        set(v) = p.edit().putString("model", v.trim()).apply()
 
     var irisVoice: String
-        get() = p.getString("iris_voice", "Sulafat") ?: "Sulafat"
+        get() = p.getString("iris_voice", "Leda") ?: "Leda"
         set(v) = p.edit().putString("iris_voice", v).apply()
 
     var adamVoice: String
         get() = p.getString("adam_voice", "Charon") ?: "Charon"
         set(v) = p.edit().putString("adam_voice", v).apply()
+
+    var backupKey: String
+        get() = p.getString("backup_key", "") ?: ""
+        set(v) = p.edit().putString("backup_key", v.trim()).apply()
+
+    /** Model names, comma separated, tried in order. */
+    fun modelList(): List<String> = model.split(",").map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() } + FALLBACK_MODELS
 
     var userName: String
         get() = p.getString("user_name", "") ?: ""
@@ -37,6 +44,54 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("half_duplex", false)
         set(v) = p.edit().putBoolean("half_duplex", v).apply()
 
+    var announceMsgs: Boolean
+        get() = p.getBoolean("ann_msgs", true)
+        set(v) = p.edit().putBoolean("ann_msgs", v).apply()
+
+    var announceGroups: Boolean
+        get() = p.getBoolean("ann_groups", false)
+        set(v) = p.edit().putBoolean("ann_groups", v).apply()
+
+    var announceCalls: Boolean
+        get() = p.getBoolean("ann_calls", true)
+        set(v) = p.edit().putBoolean("ann_calls", v).apply()
+
+    var quietStart: String
+        get() = p.getString("quiet_start", "23:00") ?: "23:00"
+        set(v) = p.edit().putString("quiet_start", v.trim()).apply()
+
+    var quietEnd: String
+        get() = p.getString("quiet_end", "07:00") ?: "07:00"
+        set(v) = p.edit().putString("quiet_end", v.trim()).apply()
+
+    var busyOn: Boolean
+        get() = p.getBoolean("busy_on", false)
+        set(v) = p.edit().putBoolean("busy_on", v).apply()
+
+    var busyMsg: String
+        get() = p.getString("busy_msg", "Abhi busy hoon, thodi der mein baat karta hoon.") ?: ""
+        set(v) = p.edit().putString("busy_msg", v.trim()).apply()
+
+    var briefTime: String
+        get() = p.getString("brief_time", "") ?: ""
+        set(v) = p.edit().putString("brief_time", v.trim()).apply()
+
+    /** True inside the quiet hours (no message announcements). */
+    fun inQuietHours(): Boolean {
+        fun mins(s: String): Int? {
+            val parts = s.split(":")
+            if (parts.size != 2) return null
+            val h = parts[0].toIntOrNull() ?: return null
+            val m = parts[1].toIntOrNull() ?: return null
+            return h * 60 + m
+        }
+        val a = mins(quietStart) ?: return false
+        val b = mins(quietEnd) ?: return false
+        val c = java.util.Calendar.getInstance()
+        val now = c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
+        return if (a <= b) now in a until b else now >= a || now < b
+    }
+
     companion object {
         const val DEFAULT_MODEL = "gemini-3.8-live"
         val FALLBACK_MODELS = listOf(
@@ -45,7 +100,7 @@ class Prefs(ctx: Context) {
             "gemini-2.5-flash-native-audio-preview-09-2025"
         )
         val VOICES = listOf(
-            "Sulafat", "Kore", "Aoede", "Leda", "Zephyr", "Callirrhoe", "Autonoe", "Despina",
+            "Leda", "Aoede", "Sulafat", "Kore", "Zephyr", "Callirrhoe", "Autonoe", "Despina",
             "Erinome", "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix",
             "Charon", "Orus", "Puck", "Fenrir", "Iapetus", "Enceladus", "Umbriel", "Algieba",
             "Algenib", "Rasalgethi", "Alnilam", "Schedar", "Achird", "Zubenelgenubi",

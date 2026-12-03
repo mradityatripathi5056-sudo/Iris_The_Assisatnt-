@@ -232,6 +232,51 @@ class PhoneControl : AccessibilityService() {
         return if (performGlobalAction(action)) "Ho gaya." else "Nahi hua."
     }
 
+    /** Finds a visible element whose text, description or id contains one of the words, and taps it. */
+    fun clickAny(words: List<String>, timeoutMs: Long, pkgPrefix: String? = null): Boolean {
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        while (true) {
+            val root = rootInActiveWindow
+            if (root != null && (pkgPrefix == null || root.packageName?.toString()?.startsWith(pkgPrefix) == true)) {
+                val all = ArrayList<AccessibilityNodeInfo>()
+                walkAll(root, all, 0)
+                val hit = all.firstOrNull { n ->
+                    val t = (n.text?.toString().orEmpty() + " " + n.contentDescription?.toString().orEmpty() + " " +
+                        n.viewIdResourceName.orEmpty()).lowercase()
+                    words.any { t.contains(it) }
+                }
+                if (hit != null && click(hit)) return true
+            }
+            if (SystemClock.elapsedRealtime() > end) return false
+            SystemClock.sleep(400)
+        }
+    }
+
+    private fun walkAll(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
+        if (depth > 45 || out.size > 400) return
+        if (n.isVisibleToUser) out.add(n)
+        for (i in 0 until n.childCount) n.getChild(i)?.let { walkAll(it, out, depth + 1) }
+    }
+
+    /** Switches a Quick Settings tile (Wi-Fi, Bluetooth, hotspot...) by opening the panel and tapping it. */
+    fun quickToggle(words: List<String>): String {
+        if (!performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)) return "Quick settings nahi khule."
+        SystemClock.sleep(900)
+        var ok = clickAny(words, 1200)
+        if (!ok) {
+            val w = resources.displayMetrics.widthPixels.toFloat()
+            val h = resources.displayMetrics.heightPixels.toFloat()
+            gesture(w * 0.85f, h * 0.3f, w * 0.15f, h * 0.3f, 300)
+            SystemClock.sleep(700)
+            ok = clickAny(words, 1200)
+        }
+        SystemClock.sleep(500)
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        SystemClock.sleep(200)
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        return if (ok) "Ho gaya (quick settings se)." else "Quick settings mein ye button nahi mila. User ko khud karne ko bolo."
+    }
+
     /** Waits for WhatsApp's chat to open, then presses its Send button. */
     fun waitAndClickSend(pkg: String, timeoutMs: Long): Boolean {
         val end = SystemClock.elapsedRealtime() + timeoutMs

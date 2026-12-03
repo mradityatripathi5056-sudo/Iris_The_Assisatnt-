@@ -32,6 +32,26 @@ object EventLog {
         statusListeners.forEach { it(s) }
     }
 
+    // chat bubbles for the app screen: role is "me", "iris", "adam" or "sys"
+    data class Line(val role: String, val text: String)
+    private val chat = ArrayDeque<Line>()
+    private val chatListeners = CopyOnWriteArrayList<(Line) -> Unit>()
+
+    fun say(role: String, text: String) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        val line = Line(role, t)
+        synchronized(chat) {
+            chat.addLast(line)
+            while (chat.size > 80) chat.removeFirst()
+        }
+        chatListeners.forEach { it(line) }
+    }
+
+    fun chatLines(): List<Line> = synchronized(chat) { chat.toList() }
+    fun listenChat(l: (Line) -> Unit) = chatListeners.add(l)
+    fun unlistenChat(l: (Line) -> Unit) = chatListeners.remove(l)
+
     fun listen(l: (String) -> Unit) = listeners.add(l)
     fun unlisten(l: (String) -> Unit) = listeners.remove(l)
     fun listenStatus(l: (String) -> Unit) = statusListeners.add(l)
