@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Iris</string>
+    <string name="acc_label">Iris &amp; Adam phone control</string>
+    <string name="acc_desc">Iris aur Adam ko aapke kehne par apps kholne, screen padhne, tap karne aur type karne deta hai. Bank aur payment apps mein ye kuch nahi dabata.</string>
+</resources>
