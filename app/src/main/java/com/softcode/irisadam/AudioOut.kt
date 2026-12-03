@@ -39,14 +39,31 @@ class AudioOut(private val usage: Int = AudioAttributes.USAGE_VOICE_COMMUNICATIO
     }
 
     private fun loop() {
-        while (running) {
-            val b = try {
-                queue.poll(200, TimeUnit.MILLISECONDS)
-            } catch (e: InterruptedException) {
-                null
-            } ?: continue
-            val n = track.write(b, 0, b.size)
-            if (n > 0) framesWritten += (n / 2).toLong()
+        try {
+            while (running) {
+                val b = try {
+                    queue.poll(200, TimeUnit.MILLISECONDS)
+                } catch (e: InterruptedException) {
+                    null
+                } ?: continue
+                if (!running) break
+                val n = try {
+                    track.write(b, 0, b.size)
+                } catch (e: Exception) {
+                    break
+                }
+                if (n > 0) framesWritten += (n / 2).toLong()
+            }
+        } finally {
+            // the player is freed only here, on its own thread, never while it is writing
+            try {
+                track.stop()
+            } catch (_: Exception) {
+            }
+            try {
+                track.release()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -75,12 +92,12 @@ class AudioOut(private val usage: Int = AudioAttributes.USAGE_VOICE_COMMUNICATIO
 
     fun release() {
         running = false
-        thread.interrupt()
         queue.clear()
         try {
-            track.stop()
+            track.pause() // wakes up a write that is waiting
+            track.flush()
         } catch (_: Exception) {
         }
-        track.release()
+        thread.interrupt()
     }
 }

@@ -169,6 +169,27 @@ class AssistantService : Service() {
         orb = Orb(applicationContext) { main.post { sideButton() } }
         running = true
         instance = this
+        Diag.note("Iris service chalu")
+        main.postDelayed(a11yCheck, 15_000)
+    }
+
+    private var a11yWarned = false
+    private val a11yCheck = object : Runnable {
+        override fun run() {
+            if (PhoneControl.instance != null) {
+                a11yWarned = false
+            } else if (A11y.canSelfEnable(this@AssistantService)) {
+                Diag.note("Accessibility band mili, Iris ne khud wapas on ki")
+                EventLog.add("Accessibility band mili, wapas on kar di")
+                Thread { A11y.selfEnable(this@AssistantService) }.start()
+            } else if (!a11yWarned) {
+                a11yWarned = true
+                Diag.note("Accessibility band mili, user ko notification bheja")
+                EventLog.add("Phone control (Accessibility) band hai. Notification par tap karke on kariye.")
+                A11y.notifyOff(this@AssistantService)
+            }
+            main.postDelayed(this, 30_000)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -195,6 +216,8 @@ class AssistantService : Service() {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(a11yCheck)
+        Diag.note("Iris service band")
         shutdown()
         running = false
         instance = null
@@ -236,6 +259,7 @@ class AssistantService : Service() {
         true
     } catch (e: Exception) {
         EventLog.add("Service start nahi hua: ${e.message}. App kholke Start dabaiye.")
+        Diag.note("Service start nahi hua: ${e.message}")
         Reminders.startPrompt(this, "Phone ne Iris ko band kar diya tha. Yahan tap kariye, Iris phir se sunne lagegi.")
         false
     }
@@ -371,6 +395,7 @@ class AssistantService : Service() {
                     if (silentReads == 80) {
                         // 8 seconds of pure digital silence: the phone has cut the mic for Iris
                         EventLog.add("Mic se bilkul awaaz nahi aa rahi. Phone ne Iris ka mic band kiya hai (ya koi aur app mic le raha hai).")
+                        Diag.note("Mic silent mila")
                         status("Mic band mila. App kholiye ya notification par tap kariye.")
                         Reminders.startPrompt(this, "Phone ne Iris ka mic band kar diya hai. Iris app kholiye ya yahan tap kariye.")
                     }
@@ -668,6 +693,7 @@ class AssistantService : Service() {
             EventLog.add("Kaam: $name $args")
             lastActivity = SystemClock.elapsedRealtime()
             exec.execute {
+              try {
                 val r = tools?.run(name, args) ?: JSONObject().put("result", "Session band ho gaya")
                 EventLog.add("Result: " + r.optString("result").take(160).replace('\n', ' '))
                 live?.sendToolResponse(id, name, r)
@@ -678,6 +704,9 @@ class AssistantService : Service() {
                     while (out?.isSpeaking() == true && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
                     main.post { endSession("bye") }
                 }
+              } catch (e: Throwable) {
+                Diag.note("Tool $name error: $e")
+              }
             }
         }
 

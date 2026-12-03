@@ -77,6 +77,14 @@ class MainActivity : Activity() {
         ui.post(meter)
         if (chatBox.childCount == 0) addBubble(EventLog.Line("sys", "'Iris' ya 'Adam' boliye, ya neeche type kariye."), false)
         statusTv.text = EventLog.status
+        Diag.takePendingCrash()?.let {
+            EventLog.add("Pichhli baar app crash hua tha: $it")
+            toast("Pichhli baar app crash hua tha. Jaanch > 'Kya hua tha' mein details hain.")
+        }
+        if (prefs.wantOn && !accessibilityOn() && A11y.canSelfEnable(this)) {
+            Thread { A11y.selfEnable(applicationContext) }.start()
+            EventLog.add("Accessibility band thi, wapas on ki")
+        }
         // Iris was on before (app update, phone restart, or the phone stopped her): start again
         if (prefs.wantOn && !AssistantService.running && prefs.apiKey.isNotBlank() &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -428,9 +436,14 @@ class MainActivity : Activity() {
             if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 1)
         }) { basePerms().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }
         permRow(p, "Phone control (Accessibility)", {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            toast("Installed/Downloaded apps mein 'Iris & Adam phone control' on kariye")
+            try {
+                startActivity(A11y.settingsIntent(this))
+            } catch (e: Exception) {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            toast("'Iris & Adam phone control' on kariye. 'Restricted setting' likha aaye to App info > 3 dots > Allow restricted settings.")
         }) { accessibilityOn() }
+        permRow(p, "Accessibility band ho to Iris khud on kare (optional)", { adbHelp() }) { A11y.canSelfEnable(this) }
         permRow(p, "Notifications padhna (WhatsApp, calls)", {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }) { notifAccessOn() }
@@ -482,6 +495,11 @@ class MainActivity : Activity() {
             val c = try { PhoneData(this).contactCount().toString() } catch (e: Exception) { e.message ?: "error" }
             val w = WhatsHub.all().size
             testTv.text = "Contacts mile: $c. WhatsApp chats (notification se): $w. Notification access: ${if (NotifListener.connected) "on" else "OFF"}."
+        }, lp(top = 6))
+        j.addView(button("Kya hua tha (crash / accessibility history)") {
+            val h = Diag.read()
+            testTv.setTextIsSelectable(true)
+            testTv.text = if (h.isBlank()) "Abhi tak koi record nahi." else h.takeLast(3500)
         }, lp(top = 6))
         j.addView(button("Apps ki guide test") {
             val pm = packageManager
@@ -656,6 +674,24 @@ class MainActivity : Activity() {
         }
         prefs.pinUnlock = want
         toast(if (want) "PIN unlock on. Boliye: 'Iris, unlock karo, $code'" else "Save ho gaya (PIN unlock band)")
+    }
+
+    private fun adbHelp() {
+        val msg = "Kuch phones battery bachane ke liye Accessibility apne aap band kar dete hain. " +
+            "Ek baar ye permission de do, phir Iris use khud wapas on kar degi.\n\n" +
+            "Computer se (USB debugging on karke):\n${A11y.ADB}\n\n" +
+            "Bina computer: Developer options mein Wireless debugging on kariye, phir LADB ya Shizuku jaisa app use karke yahi command chalaiye.\n\n" +
+            "Command copy ho gayi hai."
+        try {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("adb", A11y.ADB))
+        } catch (_: Exception) {
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Accessibility khud on ho")
+            .setMessage(msg)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun ready(): Boolean {

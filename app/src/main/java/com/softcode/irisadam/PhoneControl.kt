@@ -35,6 +35,7 @@ class PhoneControl : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this
+        Diag.note("Accessibility on")
         EventLog.add("Phone control (Accessibility) on")
         AssistantService.instance?.phoneControlReady()
         if (AssistantService.instance == null && Prefs(this).wantOn) {
@@ -48,6 +49,7 @@ class PhoneControl : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
+        Diag.note("Accessibility band hui (system ne unbind kiya)")
         return super.onUnbind(intent)
     }
 
