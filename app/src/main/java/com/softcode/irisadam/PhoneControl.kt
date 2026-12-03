@@ -449,6 +449,75 @@ class PhoneControl : AccessibilityService() {
         return if (ok) "Ho gaya (quick settings se)." else "Quick settings mein ye button nahi mila. User ko khud karne ko bolo."
     }
 
+    // ---------------------------------------------------------------- PIN pad on the lock screen
+
+    private fun allRoots(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        try {
+            windows.sortedByDescending { it.layer }.forEach { w -> w.root?.let { out.add(it) } }
+        } catch (_: Exception) {
+        }
+        rootInActiveWindow?.let { out.add(it) }
+        return out
+    }
+
+    private fun findAll(n: AccessibilityNodeInfo, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
+        if (depth > 40 || out.size > 300) return
+        if (n.isVisibleToUser) out.add(n)
+        for (i in 0 until n.childCount) n.getChild(i)?.let { findAll(it, out, depth + 1) }
+    }
+
+    private fun pinKeys(): Map<Char, AccessibilityNodeInfo> {
+        val nodes = ArrayList<AccessibilityNodeInfo>()
+        for (r in allRoots()) findAll(r, nodes, 0)
+        val keys = HashMap<Char, AccessibilityNodeInfo>()
+        for (d in '0'..'9') {
+            val byId = nodes.firstOrNull { it.viewIdResourceName?.endsWith(":id/key$d") == true }
+            val byText = nodes.firstOrNull {
+                (it.text?.toString()?.trim() == d.toString() || it.contentDescription?.toString()?.trim() == d.toString()) &&
+                    it.packageName?.toString()?.contains("systemui") == true
+            }
+            (byId ?: byText)?.let { keys[d] = it }
+        }
+        return keys
+    }
+
+    private fun tapNode(n: AccessibilityNodeInfo) {
+        val r = Rect()
+        n.getBoundsInScreen(r)
+        gesture(r.exactCenterX(), r.exactCenterY(), r.exactCenterX(), r.exactCenterY(), 50)
+    }
+
+    /** Types the PIN on the lock screen keypad. The PIN is never logged or sent anywhere. */
+    fun enterPin(pin: String): Boolean {
+        var keys = pinKeys()
+        if (keys.size < 10) {
+            // keypad not open yet: swipe up to show it
+            val (sw, sh) = screenSize()
+            gesture(sw / 2f, sh * 0.85f, sw / 2f, sh * 0.3f, 250)
+            SystemClock.sleep(900)
+            keys = pinKeys()
+        }
+        if (keys.size < 10) return false
+        for (d in pin) {
+            val k = keys[d] ?: return false
+            tapNode(k)
+            SystemClock.sleep(140)
+        }
+        SystemClock.sleep(600)
+        val kg = getSystemService(android.app.KeyguardManager::class.java)
+        if (kg.isKeyguardLocked) {
+            val nodes = ArrayList<AccessibilityNodeInfo>()
+            for (r in allRoots()) findAll(r, nodes, 0)
+            nodes.firstOrNull { n ->
+                val id = n.viewIdResourceName.orEmpty()
+                val dsc = (n.contentDescription?.toString() ?: n.text?.toString() ?: "").lowercase()
+                id.endsWith(":id/key_enter") || dsc == "enter" || dsc == "ok" || dsc == "done" || dsc == "confirm"
+            }?.let { tapNode(it) }
+        }
+        return true
+    }
+
     // ---------------------------------------------------------------- music / video results
 
     private val durationRx = Regex("(\\d+:\\d{2})|minute|second|views|मिनट|सेकंड|व्यू")

@@ -38,6 +38,8 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         fun isAutoChat(): Boolean
         /** The user said this name (or number) themselves in the last minute and a half. */
         fun userMentioned(who: String): Boolean
+        /** The user said this word (or something very close) in the last 90 seconds. */
+        fun userSaid(word: String): Boolean
         fun afterAnswer()
         /** Iris named this person in the last minute and the user then said yes. */
         fun askedAndAgreed(who: String): Boolean
@@ -68,13 +70,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     }
 
     private fun dispatch(name: String, a: JSONObject): String = when (name) {
-        "unlock_phone" -> {
-            if (!LockActivity.locked(ctx)) "Phone pehle se unlock hai."
-            else {
-                LockActivity.show(ctx, true)
-                "Unlock screen dikha di. User ko bolo fingerprint ya PIN se unlock kare."
-            }
-        }
+        "unlock_phone" -> unlockPhone()
         "chat_send" -> chatSend(a.optString("message"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
         "open_app" -> openApp(a.optString("name"))
         "read_screen" -> pc()?.let { info + it.readScreen() } ?: noAcc
@@ -190,6 +186,51 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         else
             "NOT DONE YET. User ko ye sunao aur poochho: $summary. Jab user haan bole, tab confirmed=true ke saath dobara call karo."
     }
+
+    /** Unlocks with the saved PIN when the user turned that on and said the code word; otherwise asks the user. */
+    private fun unlockPhone(): String {
+        if (!LockActivity.locked(ctx)) return "Phone pehle se unlock hai."
+        val manual = "Unlock screen dikha di. User ko bolo fingerprint ya PIN se unlock kare."
+        if (!prefs.pinUnlock || !Vault.hasPin(ctx) || prefs.codeWord.isBlank()) {
+            LockActivity.show(ctx, true)
+            return manual
+        }
+        if (failedUnlocks >= 2) {
+            LockActivity.show(ctx, true)
+            return "PIN se unlock do baar fail hua, isliye ab nahi karungi. " + manual
+        }
+        if (!host.userSaid(prefs.codeWord)) {
+            return "Code word nahi suna. User se kaho apna unlock code word bole (code word khud mat batana, kabhi PIN mat maangna)."
+        }
+        val p = pc() ?: run {
+            LockActivity.show(ctx, true)
+            return "Accessibility on nahi hai. " + manual
+        }
+        val pin = Vault.pin(ctx) ?: run {
+            LockActivity.show(ctx, true)
+            return "Saved PIN nahi padh paaye. " + manual
+        }
+        LockActivity.quiet = true
+        try {
+            LockActivity.show(ctx, true)
+            SystemClock.sleep(1300)
+            val typed = p.enterPin(pin)
+            val end = SystemClock.elapsedRealtime() + 3000
+            while (LockActivity.locked(ctx) && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
+            if (!LockActivity.locked(ctx)) {
+                failedUnlocks = 0
+                EventLog.add("PIN se unlock ho gaya")
+                return "Phone unlock ho gaya. Ab jo kaam tha wo pura karo."
+            }
+            failedUnlocks++
+            EventLog.add("PIN se unlock nahi hua")
+            return if (!typed) "Lock screen ka PIN pad nahi mila. " + manual else "PIN daala par unlock nahi hua (shayad PIN badal gaya). " + manual
+        } finally {
+            LockActivity.quiet = false
+        }
+    }
+
+    @Volatile private var failedUnlocks = 0
 
     private val uiTools = setOf("open_app", "read_screen", "look_at_screen", "tap", "tap_point", "type_text", "scroll", "take_photo", "whatsapp_call", "chat_send")
 

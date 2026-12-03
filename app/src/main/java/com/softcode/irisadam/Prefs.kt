@@ -90,6 +90,15 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("noise_suppress", false)
         set(v) = p.edit().putBoolean("noise_suppress", v).apply()
 
+    var pinUnlock: Boolean
+        get() = p.getBoolean("pin_unlock", false)
+        set(v) = p.edit().putBoolean("pin_unlock", v).apply()
+
+    /** Word the user must say to allow unlocking with the PIN. */
+    var codeWord: String
+        get() = p.getString("code_word", "") ?: ""
+        set(v) = p.edit().putString("code_word", v.trim().lowercase()).apply()
+
     var lockScreen: Boolean
         get() = p.getBoolean("lock_screen", true)
         set(v) = p.edit().putBoolean("lock_screen", v).apply()

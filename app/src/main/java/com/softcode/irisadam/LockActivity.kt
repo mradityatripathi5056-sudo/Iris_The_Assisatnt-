@@ -20,6 +20,8 @@ class LockActivity : Activity() {
 
     companion object {
         @Volatile var instance: LockActivity? = null
+        /** true while Iris unlocks with the PIN herself, so no extra "unlocked" event is sent */
+        @Volatile var quiet = false
         const val EXTRA_UNLOCK = "unlock"
 
         fun locked(ctx: Context): Boolean = ctx.getSystemService(KeyguardManager::class.java).isKeyguardLocked
@@ -106,7 +108,7 @@ class LockActivity : Activity() {
         getSystemService(KeyguardManager::class.java).requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() {
                 EventLog.add("Phone unlock ho gaya")
-                AssistantService.instance?.event("[EVENT] Phone unlock ho gaya. Jo kaam adhoora tha wo ab pura karo.", urgent = true)
+                if (!quiet) AssistantService.instance?.event("[EVENT] Phone unlock ho gaya. Jo kaam adhoora tha wo ab pura karo.", urgent = true)
                 finish()
             }
 

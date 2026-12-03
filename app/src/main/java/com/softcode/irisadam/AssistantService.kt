@@ -394,6 +394,15 @@ class AssistantService : Service() {
             idleLimit = (minutes + 1) * 60_000L
             startChatWatch()
         }
+        override fun userSaid(word: String): Boolean {
+            val w = word.trim().lowercase()
+            if (w.length < 3) return false
+            val now = SystemClock.elapsedRealtime()
+            val text = heard.filter { now - it.first < 90_000 }.joinToString(" ") { it.second }.lowercase()
+            if (text.contains(w)) return true
+            val words = text.split(Regex("[^\\p{L}\\p{N}]+"))
+            return w.split(" ").all { part -> words.any { it == part || close(it, part) } }
+        }
         override fun chatName(): String? = chatWith
         override fun isAutoChat(): Boolean = autoUntil > SystemClock.elapsedRealtime()
         override fun userMentioned(who: String): Boolean {

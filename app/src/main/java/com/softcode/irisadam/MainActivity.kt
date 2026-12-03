@@ -386,6 +386,29 @@ class MainActivity : Activity() {
         a.addView(edit("brief", "07:30", prefs.briefTime))
         a.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
 
+        // PIN unlock
+        val u = section(col, "Lock hone par PIN se unlock (dhyan se)")
+        u.addView(text(
+            "Iris aawaz se insaan nahi pehchanti. Isliye ye sirf tab unlock karegi jab aap apna code word bhi bolein " +
+                "(jaise: \"Iris, unlock karo, mango\"). PIN yahin type kariye, Iris ko kabhi bolkar mat bataiye. " +
+                "PIN phone ke Keystore mein encrypt hokar rehta hai aur kahin bheja nahi jata. Do baar fail hone par ye apne aap ruk jata hai.",
+            12.5f, Theme.muted
+        ))
+        u.addView(check("pinOn", "PIN se unlock on", prefs.pinUnlock))
+        u.addView(label(if (Vault.hasPin(this)) "PIN (save hai; badalna ho to naya likhiye)" else "Phone ka PIN"))
+        val pinEt = edit("pin", "Sirf number", "", true)
+        pinEt.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        u.addView(pinEt)
+        u.addView(label("Code word (koi aisa shabd jo aam baat mein na aaye)"))
+        u.addView(edit("code", "Jaise: mango", prefs.codeWord))
+        u.addView(button("Save", filled = true) { savePin() }, lp(top = 8))
+        u.addView(button("PIN hatao") {
+            Vault.clear(this)
+            prefs.pinUnlock = false
+            (fields["pinOn"] as? CheckBox)?.isChecked = false
+            toast("PIN hata diya")
+        }, lp(top = 6))
+
         // permissions
         val p = section(col, "Permissions (sab OK hone chahiye)", true)
         permRow(p, "Mic, contacts, SMS, call, calendar", {
@@ -582,6 +605,34 @@ class MainActivity : Activity() {
         prefs.briefTime = str("brief")
         Reminders.scheduleBrief(this)
         if (show) toast(if (wakeChanged && AssistantService.running) "Save ho gaya. Wake word ke liye Stop karke Start kariye." else "Save ho gaya")
+    }
+
+    private fun savePin() {
+        val pin = str("pin").trim()
+        if (pin.isNotEmpty()) {
+            if (pin.length !in 4..16 || !pin.all { it.isDigit() }) {
+                toast("PIN 4 se 16 number ka hona chahiye")
+                return
+            }
+            try {
+                Vault.savePin(this, pin)
+            } catch (e: Exception) {
+                toast("PIN save nahi hua: ${e.message}")
+                return
+            }
+            (fields["pin"] as? EditText)?.setText("")
+        }
+        val code = str("code").trim()
+        prefs.codeWord = code
+        val want = bool("pinOn")
+        if (want && (!Vault.hasPin(this) || code.length < 3)) {
+            prefs.pinUnlock = false
+            (fields["pinOn"] as? CheckBox)?.isChecked = false
+            toast("PIN aur kam se kam 3 akshar ka code word dono chahiye")
+            return
+        }
+        prefs.pinUnlock = want
+        toast(if (want) "PIN unlock on. Boliye: 'Iris, unlock karo, $code'" else "Save ho gaya (PIN unlock band)")
     }
 
     private fun ready(): Boolean {
