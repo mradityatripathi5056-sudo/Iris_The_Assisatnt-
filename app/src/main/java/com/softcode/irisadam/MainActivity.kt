@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        EventLog.init(this)
         @Suppress("DEPRECATION")
         window.statusBarColor = Theme.bg
         setContentView(build())
@@ -70,7 +71,10 @@ class MainActivity : Activity() {
         EventLog.listenChat(chatListener)
         logTv.text = EventLog.all().takeLast(80).joinToString("\n")
         chatBox.removeAllViews()
-        EventLog.chatLines().takeLast(30).forEach { addBubble(it, false) }
+        EventLog.chatLines().takeLast(40).forEach { addBubble(it, false) }
+        scroll.post { scroll.scrollTo(0, chatBox.bottom) }
+        ui.removeCallbacks(meter)
+        ui.post(meter)
         if (chatBox.childCount == 0) addBubble(EventLog.Line("sys", "'Iris' ya 'Adam' boliye, ya neeche type kariye."), false)
         statusTv.text = EventLog.status
         refreshPerms()
@@ -78,6 +82,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        ui.removeCallbacks(meter)
         EventLog.unlisten(logListener)
         EventLog.unlistenStatus(statusListener)
         EventLog.unlistenChat(chatListener)
@@ -157,6 +162,81 @@ class MainActivity : Activity() {
         sp.backgroundTintList = ColorStateList.valueOf(Theme.cyan)
         fields[key] = sp
         return sp
+    }
+
+    private val choiceValues = HashMap<String, List<String>>()
+
+    /** Spinner whose items have hidden values. */
+    private fun choice(key: String, items: List<Pair<String, String>>, selected: String): Spinner {
+        val sp = Spinner(this)
+        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items.map { it.first })
+        val i = items.indexOfFirst { it.second == selected }
+        if (i >= 0) sp.setSelection(i)
+        sp.backgroundTintList = ColorStateList.valueOf(Theme.cyan)
+        fields[key] = sp
+        choiceValues[key] = items.map { it.second }
+        return sp
+    }
+
+    private fun sel2(k: String, def: String): String {
+        val sp = fields[k] as? Spinner ?: return def
+        return choiceValues[k]?.getOrNull(sp.selectedItemPosition) ?: def
+    }
+
+    private lateinit var meterTv: TextView
+    private lateinit var heardTv: TextView
+    private lateinit var testTv: TextView
+
+    private val meter = object : Runnable {
+        override fun run() {
+            if (AssistantService.running) {
+                val bars = (Now.mic * 20).toInt().coerceIn(0, 20)
+                meterTv.text = "Mic: " + "|".repeat(bars) + ".".repeat(20 - bars) + if (bars < 3) "  (dheema)" else ""
+                heardTv.text = "Wake word ne suna: " + Now.heard.ifBlank { "-" }
+            } else {
+                meterTv.text = "Mic: Start dabaiye, phir boliye"
+            }
+            ui.postDelayed(this, 200)
+        }
+    }
+
+    private fun geminiTest() {
+        save(false)
+        if (prefs.apiKey.isBlank()) {
+            testTv.text = "Pehle API key daaliye."
+            return
+        }
+        testTv.text = "Gemini se jud rahe hain..."
+        val t0 = System.currentTimeMillis()
+        var g: GeminiLive? = null
+        val l = object : GeminiLive.Listener {
+            override fun onReady(model: String) {
+                val ms = System.currentTimeMillis() - t0
+                ui.post { testTv.text = "Gemini juda: $model (${ms} ms). Sab theek." }
+                g?.close()
+            }
+            override fun onAudio(pcm: ByteArray) {}
+            override fun onInterrupted() {}
+            override fun onTurnComplete() {}
+            override fun onInputText(t: String) {}
+            override fun onOutputText(t: String) {}
+            override fun onToolCall(id: String, name: String, args: org.json.JSONObject) {}
+            override fun onSwitched(model: String) {
+                ui.post { testTv.text = "Pehla model nahi chala, ab $model try ho raha hai..." }
+            }
+            override fun onClosed(reason: String, error: Boolean) {
+                if (error) ui.post { testTv.text = "Gemini nahi juda: $reason" }
+            }
+        }
+        val gl = GeminiLive(this, listOf(prefs.apiKey, prefs.backupKey), prefs.modelList(), prefs.irisVoice, "Test.", Tools.declarations(), prefs.search, l)
+        g = gl
+        gl.connect()
+        ui.postDelayed({
+            if (testTv.text.startsWith("Gemini se jud")) {
+                testTv.text = "20 second mein nahi juda. Internet ya API key check kariye."
+                gl.close()
+            }
+        }, 20000)
     }
 
     private fun label(s: String): TextView {
@@ -269,10 +349,21 @@ class MainActivity : Activity() {
         s.addView(button("Adam ki aawaz suno") { test("Adam") }, lp(top = 4))
         s.addView(label("Aapko kya bulayein (naam)"))
         s.addView(edit("name", "Jaise: Aditya", prefs.userName))
+        s.addView(label("Confirmation (message/call se pehle poochhna)"))
+        s.addView(choice("confirm", listOf("Sirf jab Iris khud likhe" to "smart", "Kabhi nahi (sirf delete par)" to "never", "Har baar poochho" to "always"), prefs.confirmMode))
+        s.addView(label("Mic ki sunne ki taakat"))
+        s.addView(choice("boost", listOf("High (achha)" to "2", "Bahut high (door se bhi)" to "3", "Normal" to "1"), prefs.micBoost.toString()))
+        s.addView(check("ns", "Noise kam karo (shor wali jagah, lekin dheemi aawaz kam sunegi)", prefs.noiseSuppress))
+        s.addView(check("lock", "Phone lock ho tab bhi Iris screen par aaye", prefs.lockScreen))
         s.addView(check("search", "Google Search se taaza jaankari", prefs.search))
         s.addView(check("easy", "Aasaan wake word (zyada sensitive)", prefs.easyWake))
         s.addView(check("half", "Echo fix: Iris bole tab mic band", prefs.halfDuplex))
         s.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
+        s.addView(button("Purani baatein (chat history) saaf karo") {
+            EventLog.clearChat()
+            chatBox.removeAllViews()
+            toast("History saaf")
+        }, lp(top = 6))
         s.addView(button("Model limit record saaf karo") {
             GeminiLive.Health.reset(this)
             toast("Saare models dobara try honge")
@@ -336,6 +427,36 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
 
+        // self test
+        val j = section(col, "Jaanch (sab theek chal raha hai?)")
+        meterTv = text("Mic: Start dabaiye, phir boliye", 14f, Theme.cyan, true)
+        heardTv = text("", 13f, Theme.muted)
+        j.addView(meterTv)
+        j.addView(heardTv)
+        testTv = text("", 13f, Theme.ink)
+        testTv.setPadding(0, dp(8), 0, dp(8))
+        j.addView(button("Gemini se judne ka test") { geminiTest() }, lp(top = 6))
+        j.addView(button("Screen padhne ka test") {
+            val pc = PhoneControl.instance
+            testTv.text = if (pc == null) "Accessibility on nahi hai." else {
+                val r = pc.readScreen()
+                "Screen padh li: ${r.lines().size - 1} cheezein mili. Pehli: " + r.lines().drop(1).take(3).joinToString(" | ")
+            }
+        }, lp(top = 6))
+        j.addView(button("Contacts aur WhatsApp test") {
+            val c = try { PhoneData(this).contactCount().toString() } catch (e: Exception) { e.message ?: "error" }
+            val w = WhatsHub.all().size
+            testTv.text = "Contacts mile: $c. WhatsApp chats (notification se): $w. Notification access: ${if (NotifListener.connected) "on" else "OFF"}."
+        }, lp(top = 6))
+        j.addView(button("Background mein chalne do (battery / autostart)") {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                toast("Battery: 'Unrestricted / Allow background activity' chuniye. Auto-launch bhi on kariye.")
+            } catch (_: Exception) {
+            }
+        }, lp(top = 6))
+        j.addView(testTv)
+
         // log
         val l = section(col, "Log (kya hua)")
         logTv = text("", 11.5f, Theme.muted)
@@ -378,7 +499,7 @@ class MainActivity : Activity() {
             else -> Gravity.START
         }
         chatBox.addView(t, p)
-        while (chatBox.childCount > 30) chatBox.removeViewAt(0)
+        while (chatBox.childCount > 40) chatBox.removeViewAt(0)
     }
 
     private fun withAlpha(c: Int, a: Int) = android.graphics.Color.argb(a, android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
@@ -444,6 +565,10 @@ class MainActivity : Activity() {
         prefs.adamVoice = sel("adamVoice", "Charon")
         prefs.userName = str("name")
         prefs.search = bool("search")
+        prefs.confirmMode = sel2("confirm", "smart")
+        prefs.micBoost = sel2("boost", "2").toIntOrNull() ?: 2
+        prefs.noiseSuppress = bool("ns")
+        prefs.lockScreen = bool("lock")
         val wakeChanged = prefs.easyWake != bool("easy")
         prefs.easyWake = bool("easy")
         prefs.halfDuplex = bool("half")

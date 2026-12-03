@@ -96,6 +96,8 @@ class PhoneData(private val ctx: Context) {
         return best
     }
 
+    fun contactCount(): Int = allContacts().size
+
     /** Contacts that match a spoken name, best first (handles spelling differences). */
     fun contacts(name: String): List<Contact> = ranked(name).filter { it.second >= 55 }.map { it.first }
 

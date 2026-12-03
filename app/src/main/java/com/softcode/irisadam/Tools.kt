@@ -32,6 +32,7 @@ object Tools {
     private fun i(d: String) = p("INTEGER", d)
     private fun b(d: String) = p("BOOLEAN", d)
     private val confirmed get() = b("true only after the user clearly said yes to this exact action")
+    private val dictated get() = b("true when the user themself said both the person and what to send (or, for calls, the person) in their request")
     private const val WHEN = "local date and time as 'YYYY-MM-DD HH:MM' (24h), or just 'HH:MM' for today"
 
     fun declarations(): JSONArray = JSONArray()
@@ -53,17 +54,20 @@ object Tools {
         .put(f("delete_contact", "Delete a contact. Ask the user to confirm first.", mapOf("name" to s("contact name"), "confirmed" to confirmed), listOf("name")))
         // calls
         .put(f("call_log", "Recent calls.", mapOf("kind" to p("STRING", "which calls", listOf("all", "missed", "incoming", "outgoing")), "limit" to i("how many, default 8"))))
-        .put(f("make_call", "Make a phone call. Ask the user to confirm first.", mapOf("to" to s("contact name or phone number"), "confirmed" to confirmed), listOf("to")))
+        .put(f("make_call", "Make a phone call. Ask the user to confirm first.", mapOf("to" to s("contact name or phone number"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
         .put(f("answer_call", "Answer the call that is ringing now."))
         .put(f("reject_call", "Decline the call that is ringing now."))
         // messages
-        .put(f("send_sms", "Send an SMS. Ask the user to confirm first.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed), listOf("to", "message")))
+        .put(f("send_sms", "Send an SMS.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to", "message")))
         .put(f("read_sms", "Read recent SMS (OTP messages are hidden).", mapOf("from" to s("optional sender name or number"), "limit" to i("how many, default 5"))))
-        .put(f("send_whatsapp", "Send a WhatsApp message to anyone by opening the chat. Ask the user to confirm first.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed), listOf("to", "message")))
-        .put(f("whatsapp_reply", "Reply to someone who recently messaged on WhatsApp, without opening WhatsApp. Ask the user to confirm first.", mapOf("to" to s("chat name as shown in the message"), "message" to s("exact text"), "confirmed" to confirmed), listOf("to", "message")))
+        .put(f("send_whatsapp", "Send a WhatsApp message to anyone.", mapOf("to" to s("contact name or number"), "message" to s("exact text"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to", "message")))
+        .put(f("whatsapp_reply", "Reply to someone who recently messaged on WhatsApp (works without opening WhatsApp).", mapOf("to" to s("chat name"), "message" to s("exact text"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to", "message")))
         .put(f("read_whatsapp", "Recent WhatsApp messages: one chat, or a list of chats with unread messages.", mapOf("chat" to s("optional chat or group name"))))
-        .put(f("whatsapp_call", "WhatsApp voice or video call. Ask the user to confirm first.", mapOf("to" to s("contact name or number"), "video" to b("true for video call"), "confirmed" to confirmed), listOf("to")))
-        .put(f("chat_mode", "Start or stop chat mode with one WhatsApp contact: their new messages are read out and the user replies by voice.", mapOf("contact" to s("chat name, empty to stop")), listOf("contact")))
+        .put(f("whatsapp_call", "WhatsApp voice or video call.", mapOf("to" to s("contact name or number"), "video" to b("true for video call"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
+        .put(f("chat_mode", "Open a WhatsApp chat and follow it: new messages from that person come to you as events. auto=true means you chat with them yourself as Iris (the user's assistant) for some minutes without asking the user.",
+            mapOf("contact" to s("contact or chat name, empty to stop"), "auto" to b("true = you reply on your own"), "minutes" to i("how long, 1-15, default 5")), listOf("contact")))
+        .put(f("chat_send", "Send a message in the chat that chat_mode opened.", mapOf("message" to s("text"), "confirmed" to confirmed, "user_dictated" to b("true when the user told you what to say")), listOf("message")))
+        .put(f("unlock_phone", "Ask the user to unlock the phone (needed for screen tasks while it is locked)."))
         .put(f("set_busy_mode", "Busy/driving mode: automatically reply once to personal WhatsApp chats.", mapOf("on" to b("on or off"), "message" to s("optional reply text")), listOf("on")))
         .put(f("read_notifications", "Read the latest notifications, optionally from one app.", mapOf("app" to s("optional app name"))))
         // time

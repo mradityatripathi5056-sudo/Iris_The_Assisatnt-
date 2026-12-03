@@ -33,7 +33,11 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         fun saidYesSince(t: Long): Boolean
         fun sendImage(jpeg: ByteArray)
         fun keepListening(minutes: Int)
-        fun setChat(name: String?)
+        fun setChat(name: String?, auto: Boolean, minutes: Int)
+        fun chatName(): String?
+        fun isAutoChat(): Boolean
+        /** The user said this name (or number) themselves in the last minute and a half. */
+        fun userMentioned(who: String): Boolean
         fun afterAnswer()
         /** Iris named this person in the last minute and the user then said yes. */
         fun askedAndAgreed(who: String): Boolean
@@ -56,7 +60,22 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
 
     private fun pc(): PhoneControl? = PhoneControl.instance
 
-    private fun exec(name: String, a: JSONObject): String = when (name) {
+    private fun exec(name: String, a: JSONObject): String {
+        if (name in uiTools && LockActivity.locked(ctx)) {
+            return "Phone lock hai, screen wale kaam nahi ho sakte. unlock_phone call karo aur user ko bolo fingerprint/PIN se unlock kare. Unlock hote hi kaam pura karna."
+        }
+        return dispatch(name, a)
+    }
+
+    private fun dispatch(name: String, a: JSONObject): String = when (name) {
+        "unlock_phone" -> {
+            if (!LockActivity.locked(ctx)) "Phone pehle se unlock hai."
+            else {
+                LockActivity.show(ctx, true)
+                "Unlock screen dikha di. User ko bolo fingerprint ya PIN se unlock kare."
+            }
+        }
+        "chat_send" -> chatSend(a.optString("message"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
         "open_app" -> openApp(a.optString("name"))
         "read_screen" -> pc()?.let { info + it.readScreen() } ?: noAcc
         "look_at_screen" -> lookAtScreen()
@@ -72,17 +91,17 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         "delete_contact" -> deleteContact(a.optString("name"), a.optBoolean("confirmed"))
 
         "call_log" -> info + data.callLog(a.optString("kind", "all"), a.optInt("limit", 8).coerceIn(1, 25))
-        "make_call" -> call(a.optString("to"), a.optBoolean("confirmed"))
+        "make_call" -> call(a.optString("to"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
         "answer_call" -> answerCall()
         "reject_call" -> if (CallHub.decline(ctx)) "Call kaat di." else "Call nahi kati."
 
-        "send_sms" -> sendSms(a.optString("to"), a.optString("message"), a.optBoolean("confirmed"))
+        "send_sms" -> sendSms(a.optString("to"), a.optString("message"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
         "read_sms" -> info + data.readSms(a.optString("from"), a.optInt("limit", 5).coerceIn(1, 15))
-        "send_whatsapp" -> sendWhatsApp(a.optString("to"), a.optString("message"), a.optBoolean("confirmed"))
-        "whatsapp_reply" -> whatsappReply(a.optString("to"), a.optString("message"), a.optBoolean("confirmed"))
+        "send_whatsapp" -> sendWhatsApp(a.optString("to"), a.optString("message"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
+        "whatsapp_reply" -> whatsappReply(a.optString("to"), a.optString("message"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
         "read_whatsapp" -> readWhatsApp(a.optString("chat"))
-        "whatsapp_call" -> whatsappCall(a.optString("to"), a.optBoolean("video"), a.optBoolean("confirmed"))
-        "chat_mode" -> chatMode(a.optString("contact"))
+        "whatsapp_call" -> whatsappCall(a.optString("to"), a.optBoolean("video"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
+        "chat_mode" -> chatMode(a.optString("contact"), a.optBoolean("auto"), a.optInt("minutes", 5))
         "set_busy_mode" -> busyMode(a.optBoolean("on"), a.optString("message"))
         "read_notifications" -> readNotifications(a.optString("app"))
 
@@ -141,15 +160,26 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         false
     }
 
-    /** null = go ahead. Otherwise the text to send back to the model. */
-    private fun needConfirm(key: String, summary: String, confirmed: Boolean, who: String = ""): String? {
+    /**
+     * null = go ahead. Otherwise the text to send back to the model.
+     * strict = always ask (delete / edit contact). dictated = the user said who and what themselves.
+     */
+    private fun needConfirm(
+        key: String, summary: String, confirmed: Boolean, who: String = "",
+        strict: Boolean = false, dictated: Boolean = false
+    ): String? {
+        if (!strict) {
+            when (prefs.confirmMode) {
+                "never" -> return null
+                "smart" -> if (dictated && who.isNotBlank() && host.userMentioned(who)) return null
+            }
+        }
         val now = SystemClock.elapsedRealtime()
         val p = pending
         if (confirmed && p != null && p.key == key && now - p.at < 120_000 && host.saidYesSince(p.at)) {
             pending = null
             return null
         }
-        // Iris already asked in her own words ("X ko bhej doon?") and the user said yes to that
         if (confirmed && who.isNotBlank() && host.askedAndAgreed(who)) {
             pending = null
             return null
@@ -160,6 +190,8 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         else
             "NOT DONE YET. User ko ye sunao aur poochho: $summary. Jab user haan bole, tab confirmed=true ke saath dobara call karo."
     }
+
+    private val uiTools = setOf("open_app", "read_screen", "look_at_screen", "tap", "tap_point", "type_text", "scroll", "take_photo", "whatsapp_call", "chat_send")
 
     // ---------------------------------------------------------------- apps and screen
 
@@ -272,22 +304,22 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
             newNumber.ifBlank { null }?.let { "number $it" }
         ).joinToString(" aur ")
         if (what.isEmpty()) return "Kya badalna hai, naam ya number?"
-        needConfirm("upd|${c.id}|$newName|$newNumber", "${c.name} (${c.number}) ka $what kar doon?", confirmed)?.let { return it }
+        needConfirm("upd|${c.id}|$newName|$newNumber", "${c.name} (${c.number}) ka $what kar doon?", confirmed, c.name, strict = true)?.let { return it }
         return data.updateContact(c, newName.trim(), newNumber.trim())
     }
 
     private fun deleteContact(name: String, confirmed: Boolean): String {
         val c = pickContact(name)
-        needConfirm("del|${c.id}", "${c.name} (${c.number}) ko contacts se delete kar doon?", confirmed)?.let { return it }
+        needConfirm("del|${c.id}", "${c.name} (${c.number}) ko contacts se delete kar doon?", confirmed, c.name, strict = true)?.let { return it }
         return data.deleteContact(c)
     }
 
     // ---------------------------------------------------------------- calls
 
-    private fun call(to: String, confirmed: Boolean): String {
+    private fun call(to: String, confirmed: Boolean, dictated: Boolean = false): String {
         if (!granted(Manifest.permission.CALL_PHONE)) return "Call ki permission nahi hai."
         val (cname, num) = resolve(to)
-        needConfirm("call|$num", "$cname ($num) ko call karoon?", confirmed, cname)?.let { return it }
+        needConfirm("call|$num", "$cname ($num) ko call karoon?", confirmed, cname, dictated = dictated)?.let { return it }
         launch(Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(num))))
         return "$cname ko call laga diya."
     }
@@ -304,11 +336,11 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     private fun smsManager(): SmsManager =
         if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
 
-    private fun sendSms(to: String, msg: String, confirmed: Boolean): String {
+    private fun sendSms(to: String, msg: String, confirmed: Boolean, dictated: Boolean = false): String {
         if (msg.isBlank()) return "Message khali hai."
         if (!granted(Manifest.permission.SEND_SMS)) return "SMS ki permission nahi hai."
         val (cname, num) = resolve(to)
-        needConfirm("sms|$num|$msg", "SMS $cname ($num) ko: \"$msg\". Bhej doon?", confirmed, cname)?.let { return it }
+        needConfirm("sms|$num|$msg", "SMS $cname ($num) ko: \"$msg\". Bhej doon?", confirmed, cname, dictated = dictated)?.let { return it }
         val sms = smsManager()
         sms.sendMultipartTextMessage(num, null, sms.divideMessage(msg), null, null)
         return "SMS $cname ko bhej diya."
@@ -325,11 +357,11 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
 
     private fun waPkg(): String? = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { installed(it) }
 
-    private fun sendWhatsApp(to: String, msg: String, confirmed: Boolean): String {
+    private fun sendWhatsApp(to: String, msg: String, confirmed: Boolean, dictated: Boolean = false, force: Boolean = false): String {
         if (msg.isBlank()) return "Message khali hai. User se poochho kya bhejna hai."
         val (cname, num) = resolve(to)
         val wa = waNumber(num)
-        needConfirm("wa|$wa|$msg", "WhatsApp par $cname ($num) ko: \"$msg\". Bhej doon?", confirmed, cname)?.let { return it }
+        if (!force) needConfirm("wa|$wa|$msg", "WhatsApp par $cname ($num) ko: \"$msg\". Bhej doon?", confirmed, cname, dictated = dictated)?.let { return it }
         val pkg = waPkg() ?: return "WhatsApp install nahi hai."
         val p = pc() ?: return noAcc
         launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$wa&text=" + Uri.encode(msg))).setPackage(pkg))
@@ -337,11 +369,11 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         else "WhatsApp chat khul gaya, lekin Send button nahi mila. User ko bolo khud Send dabaye."
     }
 
-    private fun whatsappReply(to: String, msg: String, confirmed: Boolean): String {
+    private fun whatsappReply(to: String, msg: String, confirmed: Boolean, dictated: Boolean = false): String {
         if (msg.isBlank()) return "Message khali hai."
-        val c = WhatsHub.find(to) ?: return "Is naam ki koi recent WhatsApp chat nahi mili. send_whatsapp use karo."
-        if (c.reply == null) return "Is chat ka reply button nahi mila. send_whatsapp use karo."
-        needConfirm("war|${c.name}|$msg", "WhatsApp par ${c.name}${if (c.group) " group" else ""} ko reply: \"$msg\". Bhej doon?", confirmed, c.name)?.let { return it }
+        val c = WhatsHub.find(to)
+        if (c?.reply == null) return sendWhatsApp(to, msg, confirmed, dictated)
+        needConfirm("war|${c.name}|$msg", "WhatsApp par ${c.name}${if (c.group) " group" else ""} ko reply: \"$msg\". Bhej doon?", confirmed, c.name, dictated = dictated)?.let { return it }
         return if (WhatsHub.reply(ctx, c, msg)) "Reply ${c.name} ko bhej diya." else "Reply nahi gaya. send_whatsapp try karo."
     }
 
@@ -361,10 +393,10 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         }
     }
 
-    private fun whatsappCall(to: String, video: Boolean, confirmed: Boolean): String {
+    private fun whatsappCall(to: String, video: Boolean, confirmed: Boolean, dictated: Boolean = false): String {
         val (cname, num) = resolve(to)
         val kind = if (video) "video" else "voice"
-        needConfirm("wac|$num|$video", "$cname ko WhatsApp $kind call karoon?", confirmed, cname)?.let { return it }
+        needConfirm("wac|$num|$video", "$cname ko WhatsApp $kind call karoon?", confirmed, cname, dictated = dictated)?.let { return it }
         val pkg = waPkg() ?: return "WhatsApp install nahi hai."
         val p = pc() ?: return noAcc
         launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=" + waNumber(num))).setPackage(pkg))
@@ -376,18 +408,69 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         return "$cname ko WhatsApp $kind call laga diya."
     }
 
-    private fun chatMode(contact: String): String {
+    private fun chatMode(contact: String, auto: Boolean, minutes: Int): String {
         if (contact.isBlank()) {
-            host.setChat(null)
+            host.setChat(null, false, 0)
             return "Chat mode band."
         }
-        val c = WhatsHub.find(contact)
-        host.setChat(c?.name ?: contact)
-        host.keepListening(10)
-        val last = c?.msgs?.toList()?.takeLast(5)?.joinToString("\n") { m -> "${m.sender ?: "Aap"}: ${m.text}" }
-        return "Chat mode on: ${c?.name ?: contact}. Naye messages aate hi bataungi/bataunga. " +
-            (if (last.isNullOrBlank()) "Abhi koi recent message nahi dikha." else info + "Pichhle messages:\n$last")
+        val mins = minutes.coerceIn(1, 15)
+        // open the chat on screen, so new messages can be read from the screen
+        var name = contact
+        val p = pc()
+        val opened = try {
+            val ct = pickContact(contact)
+            name = ct.name
+            val pkg = waPkg() ?: throw Exception("WhatsApp install nahi hai.")
+            if (p != null && !LockActivity.locked(ctx)) {
+                launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=" + waNumber(ct.number))).setPackage(pkg))
+                p.waitForPackage(pkg, 4000)
+                SystemClock.sleep(900)
+                true
+            } else false
+        } catch (e: Exception) {
+            WhatsHub.find(contact)?.let { name = it.name }
+            false
+        }
+        host.setChat(name, auto, mins)
+        val sb = StringBuilder()
+        sb.append(if (auto) "Auto chat on: $name ke saath $mins minute tak. " else "Chat mode on: $name. ")
+        sb.append(if (opened) "Chat screen par khuli hai, naye messages screen se padhe jayenge. " else "Chat screen par nahi khuli, naye messages notification se aayenge. ")
+        val onScreen = p?.whatsappChat()
+        val recent = onScreen?.second?.takeLast(8)?.joinToString("\n") { m -> (if (m.incoming) "$name: " else "Aap: ") + m.text }
+            ?: WhatsHub.find(name)?.msgs?.toList()?.takeLast(8)?.joinToString("\n") { m -> "${m.sender ?: "Aap"}: ${m.text}" }
+        if (!recent.isNullOrBlank()) sb.append(info).append("Abhi ki chat:\n").append(recent).append("\n")
+        if (auto) {
+            sb.append("Ab khud baat karo: chhote, natural messages chat_send se bhejo, user se mat poochho. ")
+            sb.append("Pehle message mein saaf batao ki tum Iris ho, ${prefs.userName.ifBlank { "user" }} ki AI assistant. Koi paise, password, OTP ya personal jaankari mat do, koi promise mat karo.")
+        } else {
+            sb.append("Naya message aate hi user ko sunao, aur user ka reply chat_send se bhejo.")
+        }
+        return sb.toString()
     }
+
+    private fun chatSend(message: String, confirmed: Boolean, dictated: Boolean): String {
+        if (message.isBlank()) return "Message khali hai."
+        val chat = host.chatName() ?: return "Chat mode on nahi hai. Pehle chat_mode, ya send_whatsapp use karo."
+        val auto = host.isAutoChat()
+        val skip = auto || (dictated && prefs.confirmMode != "always")
+        if (!skip) needConfirm("cs|$chat|$message", "$chat ko: \"$message\". Bhej doon?", confirmed, chat)?.let { return it }
+        var text = message.trim()
+        if (auto && !autoIntroduced) {
+            if (!text.lowercase().contains("iris")) text = "Iris (${prefs.userName.ifBlank { "user" }} ki AI assistant): $text"
+            autoIntroduced = true
+        }
+        val p = pc()
+        val screen = p?.whatsappChat()
+        if (p != null && screen != null && PhoneData(ctx).score(chat, screen.first) >= 60) {
+            return if (p.sendInOpenChat(text)) "Bhej diya: $text" else "Chat khuli hai par bhej nahi paaye."
+        }
+        // chat not on screen: reply through the notification, or open the chat
+        val c = WhatsHub.find(chat)
+        if (c?.reply != null && WhatsHub.reply(ctx, c, text)) return "Bhej diya (notification se): $text"
+        return sendWhatsApp(chat, text, true, true, force = true)
+    }
+
+    @Volatile private var autoIntroduced = false
 
     private fun busyMode(on: Boolean, msg: String): String {
         prefs.busyOn = on

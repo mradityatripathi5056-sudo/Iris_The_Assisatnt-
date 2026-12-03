@@ -76,6 +76,24 @@ class Prefs(ctx: Context) {
         get() = p.getString("brief_time", "") ?: ""
         set(v) = p.edit().putString("brief_time", v.trim()).apply()
 
+    /** never = only delete/edit ask, smart = ask only when Iris wrote the message herself, always = ask every time */
+    var confirmMode: String
+        get() = p.getString("confirm_mode", "smart") ?: "smart"
+        set(v) = p.edit().putString("confirm_mode", v).apply()
+
+    /** Mic boost: 1 normal, 2 high, 3 very high */
+    var micBoost: Int
+        get() = p.getInt("mic_boost", 2)
+        set(v) = p.edit().putInt("mic_boost", v.coerceIn(1, 3)).apply()
+
+    var noiseSuppress: Boolean
+        get() = p.getBoolean("noise_suppress", false)
+        set(v) = p.edit().putBoolean("noise_suppress", v).apply()
+
+    var lockScreen: Boolean
+        get() = p.getBoolean("lock_screen", true)
+        set(v) = p.edit().putBoolean("lock_screen", v).apply()
+
     /** True inside the quiet hours (no message announcements). */
     fun inQuietHours(): Boolean {
         fun mins(s: String): Int? {

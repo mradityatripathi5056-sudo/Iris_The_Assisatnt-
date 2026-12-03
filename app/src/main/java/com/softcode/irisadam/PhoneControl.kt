@@ -449,11 +449,54 @@ class PhoneControl : AccessibilityService() {
         return if (ok) "Ho gaya (quick settings se)." else "Quick settings mein ye button nahi mila. User ko khud karne ko bolo."
     }
 
+    // ---------------------------------------------------------------- WhatsApp chat on screen
+
+    class ChatMsg(val incoming: Boolean, val text: String)
+
+    /** If a WhatsApp chat is open on screen: its title and the visible messages (incoming = left side). */
+    fun whatsappChat(): Pair<String, List<ChatMsg>>? {
+        val root = rootInActiveWindow ?: return null
+        val pkg = root.packageName?.toString() ?: return null
+        if (!pkg.startsWith("com.whatsapp")) return null
+        val titleNode = root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_contact_name").firstOrNull()
+            ?: root.findAccessibilityNodeInfosByViewId("$pkg:id/conversation_title").firstOrNull()
+            ?: return null
+        val title = titleNode.text?.toString()?.trim().orEmpty()
+        if (title.isEmpty()) return null
+        val (sw, _) = screenSize()
+        val nodes = root.findAccessibilityNodeInfosByViewId("$pkg:id/message_text").filter { it.isVisibleToUser }
+        val msgs = ArrayList<ChatMsg>()
+        for (n in nodes) {
+            val t = n.text?.toString()?.trim().orEmpty()
+            if (t.isEmpty()) continue
+            val r = Rect()
+            n.getBoundsInScreen(r)
+            msgs.add(ChatMsg(r.left < sw - r.right, t))
+        }
+        return title to msgs
+    }
+
+    /** Types a message in the open WhatsApp chat and presses Send. */
+    fun sendInOpenChat(text: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val pkg = root.packageName?.toString() ?: return false
+        if (!pkg.startsWith("com.whatsapp")) return false
+        val entry = root.findAccessibilityNodeInfosByViewId("$pkg:id/entry").firstOrNull() ?: return false
+        val args = Bundle()
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        entry.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        if (!entry.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+        SystemClock.sleep(250)
+        return waitAndClickSend(pkg, 2500)
+    }
+
     /** Waits for WhatsApp's chat to open, then presses its Send button. */
     fun waitAndClickSend(pkg: String, timeoutMs: Long): Boolean {
         val end = SystemClock.elapsedRealtime() + timeoutMs
+        var first = true
         while (SystemClock.elapsedRealtime() < end) {
-            SystemClock.sleep(500)
+            if (!first) SystemClock.sleep(400)
+            first = false
             val root = rootInActiveWindow ?: continue
             if (root.packageName?.toString() != pkg) continue
             val byId = root.findAccessibilityNodeInfosByViewId("$pkg:id/send")

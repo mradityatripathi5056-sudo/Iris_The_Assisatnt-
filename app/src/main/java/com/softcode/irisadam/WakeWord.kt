@@ -17,6 +17,9 @@ class WakeWord(private val ctx: Context, private val easy: Boolean) {
     private var rec: Recognizer? = null
     private var cooldownUntil = 0L
 
+    /** What the wake word engine heard last, shown in the app's test section. */
+    @Volatile var lastHeard = ""
+
     fun load(): Boolean {
         val dir = File(ctx.filesDir, "vosk-model")
         val stamp = try {
@@ -63,10 +66,11 @@ class WakeWord(private val ctx: Context, private val easy: Boolean) {
         val o = try { JSONObject(json) } catch (e: Exception) { return null }
         val text = (if (final) o.optString("text") else o.optString("partial")).lowercase()
         if (text.isBlank()) return null
+        lastHeard = text
         val words = text.split(' ', '\n').filter { it.isNotBlank() }
         val hit = when {
-            words.any { it in IRIS } -> "Iris"
-            words.any { it in ADAM } -> "Adam"
+            words.any { it in IRIS || (it.startsWith("iri") && it.length <= 6) } -> "Iris"
+            words.any { it in ADAM || it.startsWith("adam") } -> "Adam"
             else -> null
         }
         if (hit != null) {
@@ -95,8 +99,8 @@ class WakeWord(private val ctx: Context, private val easy: Boolean) {
     }
 
     companion object {
-        private val IRIS = setOf("iris", "irish", "irises", "ires", "iras", "ireas")
-        private val ADAM = setOf("adam", "adams", "aadam", "adem")
+        private val IRIS = setOf("iris", "irish", "irises", "ires", "iras", "ireas", "eris", "aris", "iriss", "irus")
+        private val ADAM = setOf("adam", "adams", "aadam", "adem", "adom", "adum", "edam")
         private const val GRAMMAR = "[\"iris\", \"irish\", \"adam\", \"adams\", \"[unk]\"]"
     }
 }
