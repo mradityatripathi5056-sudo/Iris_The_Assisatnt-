@@ -775,24 +775,73 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
         return "Ho gaya."
     }
 
+    private val SPOTIFY = "com.spotify.music"
+    private val YTMUSIC = "com.google.android.apps.youtube.music"
+    private val YOUTUBE = "com.google.android.youtube"
+
+    private fun waitPlaying(am: AudioManager, ms: Long): Boolean {
+        val end = SystemClock.elapsedRealtime() + ms
+        while (SystemClock.elapsedRealtime() < end) {
+            if (am.isMusicActive) return true
+            SystemClock.sleep(300)
+        }
+        return false
+    }
+
+    /** Plays a song: music app first, checks that sound really started, taps the first result if needed, YouTube last. */
     private fun playMusic(query: String, app: String): String {
         if (query.isBlank()) return "Kya chalana hai?"
-        val pkg = when (app) {
-            "youtube_music" -> "com.google.android.apps.youtube.music"
-            "spotify" -> "com.spotify.music"
-            "youtube" -> return openLink("https://www.youtube.com/results?search_query=" + Uri.encode(query))
-            else -> listOf("com.google.android.apps.youtube.music", "com.spotify.music").firstOrNull { installed(it) }
+        if (LockActivity.locked(ctx)) return "Phone lock hai. unlock_phone call karo, unlock hote hi gaana chalao."
+        val am = ctx.getSystemService(AudioManager::class.java)
+        if (am.isMusicActive) {
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))
+            SystemClock.sleep(600)
         }
-        val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-            .putExtra(SearchManager.QUERY, query)
-        if (pkg != null && installed(pkg)) i.setPackage(pkg)
-        return try {
-            launch(i)
-            "'$query' chala rahi/raha hoon."
-        } catch (e: Exception) {
-            openLink("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+        if (app == "youtube") return youtubePlay(query, am)
+        val apps = when (app) {
+            "spotify" -> listOf(SPOTIFY)
+            "youtube_music" -> listOf(YTMUSIC)
+            else -> listOf(SPOTIFY, YTMUSIC, "com.jio.media.jiobeats", "com.gaana")
+        }.filter { installed(it) }
+        val pm = ctx.packageManager
+        for (pkg in apps) {
+            val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+                .putExtra(SearchManager.QUERY, query)
+                .setPackage(pkg)
+            if (i.resolveActivity(pm) == null) continue
+            try {
+                launch(i)
+            } catch (e: Exception) {
+                continue
+            }
+            val label = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+            if (waitPlaying(am, 6000)) return "'$query' $label par chal gaya. Ek line bolo aur end_conversation karo taaki gaana disturb na ho."
+            val p = pc()
+            if (p != null) {
+                p.waitForPackage(pkg, 1500)
+                SystemClock.sleep(800)
+                if (p.playFirstResult(query) && waitPlaying(am, 5000)) {
+                    return "'$query' $label par chal gaya. Ek line bolo aur end_conversation karo."
+                }
+            }
         }
+        return youtubePlay(query, am)
+    }
+
+    private fun youtubePlay(query: String, am: AudioManager): String {
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
+        if (installed(YOUTUBE)) i.setPackage(YOUTUBE)
+        launch(i)
+        val p = pc() ?: return "YouTube par search khol diya. Pehla video user khud dabaye (Accessibility on nahi hai)."
+        p.waitForPackage(YOUTUBE, 4000)
+        SystemClock.sleep(1800)
+        if (p.playFirstResult(query)) {
+            if (waitPlaying(am, 7000)) return "YouTube par '$query' chal gaya. Ek line bolo aur end_conversation karo."
+            return "YouTube par pehla video khol diya. Agar ad aaye to skip karne ke liye tap karna pad sakta hai."
+        }
+        return "YouTube par search khul gaya, lekin video apne aap nahi dabaa. Is screen list se sahi video ka number tap karo.\n" + p.screenAfterAction()
     }
 
     private fun takePhoto(selfie: Boolean): String {

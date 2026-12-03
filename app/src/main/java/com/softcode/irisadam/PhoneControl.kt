@@ -449,6 +449,31 @@ class PhoneControl : AccessibilityService() {
         return if (ok) "Ho gaya (quick settings se)." else "Quick settings mein ye button nahi mila. User ko khud karne ko bolo."
     }
 
+    // ---------------------------------------------------------------- music / video results
+
+    private val durationRx = Regex("(\\d+:\\d{2})|minute|second|views|मिनट|सेकंड|व्यू")
+
+    /** Taps the first search result that looks like the song/video asked for. */
+    fun playFirstResult(query: String): Boolean {
+        if (blocked()) return false
+        val (_, sh) = screenSize()
+        val tokens = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 }
+        val r = Rect()
+        val cands = snapshot().filter { e ->
+            if (e.kind != "Button") return@filter false
+            e.node.getBoundsInScreen(r)
+            r.top > sh * 0.14 && r.bottom < sh * 0.9 && r.height() > sh * 0.04
+        }
+        fun top(e: El): Int {
+            e.node.getBoundsInScreen(r)
+            return r.top
+        }
+        val byName = cands.filter { e -> val l = e.label.lowercase(); tokens.isNotEmpty() && tokens.count { l.contains(it) } >= minOf(2, tokens.size) }
+        val byDuration = cands.filter { durationRx.containsMatchIn(it.label.lowercase()) }
+        val pick = (byName.minByOrNull { top(it) } ?: byDuration.minByOrNull { top(it) }) ?: return false
+        return click(pick.node)
+    }
+
     // ---------------------------------------------------------------- WhatsApp chat on screen
 
     class ChatMsg(val incoming: Boolean, val text: String)
