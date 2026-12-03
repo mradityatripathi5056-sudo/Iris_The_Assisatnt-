@@ -37,6 +37,9 @@ class PhoneControl : AccessibilityService() {
         instance = this
         EventLog.add("Phone control (Accessibility) on")
         AssistantService.instance?.phoneControlReady()
+        if (AssistantService.instance == null && Prefs(this).wantOn) {
+            Reminders.startPrompt(this, "Iris ruki hui hai. Yahan tap kariye, Iris phir se sunne lagegi.")
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}

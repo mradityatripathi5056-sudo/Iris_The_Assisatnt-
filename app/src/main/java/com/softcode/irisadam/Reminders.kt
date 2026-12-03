@@ -101,6 +101,40 @@ object Reminders {
         setAlarm(ctx, c.timeInMillis, pi)
     }
 
+    /** "Iris band hai" notification; tapping it starts listening again (allowed from a notification tap). */
+    fun startPrompt(ctx: Context, text: String) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel("iris_remind") == null) {
+            nm.createNotificationChannel(NotificationChannel("iris_remind", "Reminders", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val start = PendingIntent.getForegroundService(
+            ctx, 7, Intent(ctx, AssistantService::class.java).setAction(AssistantService.ACTION_START),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = android.app.Notification.Builder(ctx, "iris_remind")
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("Iris abhi nahi sun rahi")
+            .setContentText(text)
+            .setStyle(android.app.Notification.BigTextStyle().bigText(text))
+            .setContentIntent(start)
+            .addAction(android.app.Notification.Action.Builder(null, "Chalu karo", start).build())
+            .setAutoCancel(true)
+            .build()
+        try {
+            nm.notify(START_PROMPT_ID, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    const val START_PROMPT_ID = 77
+
+    fun clearStartPrompt(ctx: Context) {
+        try {
+            ctx.getSystemService(NotificationManager::class.java).cancel(START_PROMPT_ID)
+        } catch (_: Exception) {
+        }
+    }
+
     fun notify(ctx: Context, title: String, text: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel("iris_remind") == null) {
@@ -146,7 +180,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 Reminders.rescheduleAll(ctx)
-                Reminders.notify(ctx, "Iris taiyaar hai", "Iris ko sunne ke liye app khol kar Start dabaiye.")
+                if (Prefs(ctx).wantOn) Reminders.startPrompt(ctx, "Phone restart / app update ke baad Iris ruk gayi hai. Yahan tap kariye, Iris phir se sunne lagegi.")
             }
         }
     }

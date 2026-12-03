@@ -95,13 +95,13 @@ class GeminiLive(
     }
 
     private fun isLimit(code: Int, r: String) =
-        code == 429 || listOf("quota", "exhausted", "rate limit", "rate_limit", "too many", "limit", "billing").any { r.contains(it) }
+        code == 429 || listOf("quota", "exhausted", "rate limit", "rate_limit", "too many requests", "resource_exhausted").any { r.contains(it) }
 
     private fun isModelProblem(r: String) =
-        listOf("not found", "not supported", "unsupported", "invalid model", "model").any { r.contains(it) }
+        listOf("not found", "not supported", "unsupported", "invalid model", "does not exist", "is not available").any { r.contains(it) }
 
     private fun isKeyProblem(code: Int, r: String) =
-        code == 401 || code == 403 || listOf("api key", "permission", "unauthenticated").any { r.contains(it) }
+        code == 401 || code == 403 || listOf("api key", "api_key", "permission denied", "unauthenticated", "billing").any { r.contains(it) }
 
     private fun ended(webSocket: WebSocket, code: Int, reason: String) {
         if (webSocket !== ws) return
@@ -140,6 +140,12 @@ class GeminiLive(
                 return
             }
             l.onClosed("Saare models ki limit khatam ya error: $reason", true)
+            return
+        }
+        if (!wasReady && !everReady && idx < routes.size - 1) {
+            EventLog.add("'${route?.model}' se judte waqt error ($code) $reason. Agla try kar rahe hain...")
+            idx++
+            connect()
             return
         }
         l.onClosed("($code) $reason", true)

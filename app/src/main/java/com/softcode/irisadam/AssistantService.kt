@@ -173,6 +173,7 @@ class AssistantService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            Prefs(this).wantOn = false
             shutdown()
             stopSelf()
             return START_NOT_STICKY
@@ -185,6 +186,7 @@ class AssistantService : Service() {
             fgStarted = true
         }
         if (!micOn) startMic()
+        Reminders.clearStartPrompt(this)
         when (intent?.action) {
             ACTION_TALK -> trigger(intent.getStringExtra(EXTRA_PERSONA) ?: "Iris", null, null, false)
             ACTION_TYPE -> typed(intent.getStringExtra(EXTRA_PERSONA) ?: "Iris", intent.getStringExtra(EXTRA_TEXT).orEmpty())
@@ -234,6 +236,7 @@ class AssistantService : Service() {
         true
     } catch (e: Exception) {
         EventLog.add("Service start nahi hua: ${e.message}. App kholke Start dabaiye.")
+        Reminders.startPrompt(this, "Phone ne Iris ko band kar diya tha. Yahan tap kariye, Iris phir se sunne lagegi.")
         false
     }
 
@@ -291,6 +294,29 @@ class AssistantService : Service() {
     }
 
     /** A phone or WhatsApp call is going on (not ours): stop listening so we never record calls. */
+    @Volatile private var silentReads = 0
+    private var tts: android.speech.tts.TextToSpeech? = null
+
+    /** Speaks a short line with the phone's own voice, for when Gemini can't. */
+    private fun sayLocal(text: String) {
+        try {
+            val t = tts
+            if (t != null) {
+                t.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "iris")
+                return
+            }
+            var made: android.speech.tts.TextToSpeech? = null
+            made = android.speech.tts.TextToSpeech(applicationContext) { st ->
+                if (st == android.speech.tts.TextToSpeech.SUCCESS) {
+                    made?.setLanguage(java.util.Locale("hi", "IN"))
+                    made?.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "iris")
+                }
+            }
+            tts = made
+        } catch (_: Exception) {
+        }
+    }
+
     private fun inPhoneCall(): Boolean {
         val m = getSystemService(AudioManager::class.java).mode
         return m == AudioManager.MODE_IN_CALL || (m == AudioManager.MODE_IN_COMMUNICATION && !ourAudioMode)
@@ -332,6 +358,23 @@ class AssistantService : Service() {
                 }
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) continue
+                if (mode == Mode.WAKE) {
+                    var peak = 0
+                    var i = 0
+                    while (i + 1 < n) {
+                        val v = (buf[i].toInt() and 0xff) or (buf[i + 1].toInt() shl 8)
+                        val a = if (v < 0) -v else v
+                        if (a > peak) peak = a
+                        i += 2
+                    }
+                    silentReads = if (peak < 3) silentReads + 1 else 0
+                    if (silentReads == 80) {
+                        // 8 seconds of pure digital silence: the phone has cut the mic for Iris
+                        EventLog.add("Mic se bilkul awaaz nahi aa rahi. Phone ne Iris ka mic band kiya hai (ya koi aur app mic le raha hai).")
+                        status("Mic band mila. App kholiye ya notification par tap kariye.")
+                        Reminders.startPrompt(this, "Phone ne Iris ka mic band kar diya hai. Iris app kholiye ya yahan tap kariye.")
+                    }
+                }
                 Now.mic = agc.process(buf, n)
                 ring.write(buf, n)
                 when (mode) {
@@ -395,13 +438,9 @@ class AssistantService : Service() {
             startChatWatch()
         }
         override fun userSaid(word: String): Boolean {
-            val w = word.trim().lowercase()
-            if (w.length < 3) return false
             val now = SystemClock.elapsedRealtime()
-            val text = heard.filter { now - it.first < 90_000 }.joinToString(" ") { it.second }.lowercase()
-            if (text.contains(w)) return true
-            val words = text.split(Regex("[^\\p{L}\\p{N}]+"))
-            return w.split(" ").all { part -> words.any { it == part || close(it, part) } }
+            val text = heard.filter { now - it.first < 90_000 }.joinToString(" ") { it.second }
+            return CodeWord.matches(word, text)
         }
         override fun chatName(): String? = chatWith
         override fun isAutoChat(): Boolean = autoUntil > SystemClock.elapsedRealtime()
@@ -453,6 +492,7 @@ class AssistantService : Service() {
             ringingSession = ringing
             heard.clear()
             said.clear()
+            silentReads = 0
             if (!ringing) {
                 chime()
                 enterCallAudio()
@@ -645,6 +685,14 @@ class AssistantService : Service() {
             if (error) {
                 EventLog.add("Connection band: $reason")
                 EventLog.say("sys", "Connection band: $reason")
+                val r = reason.lowercase()
+                val why = when {
+                    listOf("unable to resolve", "failed to connect", "timeout", "timed out", "network", "unreachable", "connection reset", "-1)").any { r.contains(it) } -> "Internet nahi chal raha."
+                    listOf("api key", "api_key", "permission", "unauthenticated", "(401)", "(403)").any { r.contains(it) } -> "Gemini API key mein dikkat hai, app mein key check kariye."
+                    listOf("quota", "exhausted", "rate", "limit", "(429)").any { r.contains(it) } -> "Gemini ki aaj ki limit khatam ho gayi hai, backup key daaliye."
+                    else -> "Gemini se jud nahi paayi. App ke Log mein wajah likhi hai."
+                }
+                sayLocal(why)
             }
             main.post { endSession(if (error) "error" else "closed") }
         }
@@ -768,6 +816,11 @@ class AssistantService : Service() {
     }
 
     private fun shutdown() {
+        try {
+            tts?.shutdown()
+        } catch (_: Exception) {
+        }
+        tts = null
         endSession("stop")
         micOn = false
         try {

@@ -77,6 +77,18 @@ class MainActivity : Activity() {
         ui.post(meter)
         if (chatBox.childCount == 0) addBubble(EventLog.Line("sys", "'Iris' ya 'Adam' boliye, ya neeche type kariye."), false)
         statusTv.text = EventLog.status
+        // Iris was on before (app update, phone restart, or the phone stopped her): start again
+        if (prefs.wantOn && !AssistantService.running && prefs.apiKey.isNotBlank() &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            try {
+                AssistantService.start(this)
+                EventLog.add("Iris phir se chalu ki")
+                ui.postDelayed({ refreshStart() }, 600)
+            } catch (e: Exception) {
+                EventLog.add("Iris chalu nahi hui: ${e.message}")
+            }
+        }
         refreshPerms()
         refreshStart()
     }
@@ -661,13 +673,21 @@ class MainActivity : Activity() {
     }
 
     private fun toggleService() {
-        if (AssistantService.running) AssistantService.stop(this)
-        else if (ready()) AssistantService.start(this)
+        if (AssistantService.running) {
+            prefs.wantOn = false
+            AssistantService.stop(this)
+        } else if (ready()) {
+            prefs.wantOn = true
+            AssistantService.start(this)
+        }
         ui.postDelayed({ refreshStart() }, 600)
     }
 
     private fun talk() {
-        if (ready()) AssistantService.talk(this, persona)
+        if (ready()) {
+            prefs.wantOn = true
+            AssistantService.talk(this, persona)
+        }
         ui.postDelayed({ refreshStart() }, 600)
     }
 

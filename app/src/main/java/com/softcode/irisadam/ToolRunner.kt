@@ -75,7 +75,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     }
 
     private fun dispatch(name: String, a: JSONObject): String = when (name) {
-        "unlock_phone" -> unlockPhone()
+        "unlock_phone" -> unlockPhone(a.optString("code"))
         "chat_send" -> chatSend(a.optString("message"), a.optBoolean("confirmed"), a.optBoolean("user_dictated"))
         "open_app" -> openApp(a.optString("name"))
         "read_screen" -> pc()?.let { info + it.readScreen() } ?: noAcc
@@ -198,7 +198,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
     }
 
     /** Unlocks with the saved PIN when the user turned that on and said the code word; otherwise asks the user. */
-    private fun unlockPhone(): String {
+    private fun unlockPhone(code: String): String {
         if (!LockActivity.locked(ctx)) return "Phone pehle se unlock hai."
         val manual = "Unlock screen dikha di. User ko bolo fingerprint ya PIN se unlock kare."
         if (!prefs.pinUnlock || !Vault.hasPin(ctx) || prefs.codeWord.isBlank()) {
@@ -209,7 +209,7 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
             LockActivity.show(ctx, true)
             return "PIN se unlock do baar fail hua, isliye ab nahi karungi. " + manual
         }
-        if (!host.userSaid(prefs.codeWord)) {
+        if (!CodeWord.matches(prefs.codeWord, code) && !host.userSaid(prefs.codeWord)) {
             return "Code word nahi suna. User se kaho apna unlock code word bole (code word khud mat batana, kabhi PIN mat maangna)."
         }
         val p = pc() ?: run {

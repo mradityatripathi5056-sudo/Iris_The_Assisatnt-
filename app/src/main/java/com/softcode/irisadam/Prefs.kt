@@ -90,6 +90,11 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("noise_suppress", false)
         set(v) = p.edit().putBoolean("noise_suppress", v).apply()
 
+    /** The user pressed Start (and not Stop): Iris should be listening. */
+    var wantOn: Boolean
+        get() = p.getBoolean("want_on", false)
+        set(v) = p.edit().putBoolean("want_on", v).apply()
+
     var pinUnlock: Boolean
         get() = p.getBoolean("pin_unlock", false)
         set(v) = p.edit().putBoolean("pin_unlock", v).apply()

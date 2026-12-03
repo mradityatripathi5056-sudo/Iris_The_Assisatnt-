@@ -82,7 +82,8 @@ object Tools {
         .put(f("chat_mode", "Open a WhatsApp chat and follow it: new messages from that person come to you as events. auto=true means you chat with them yourself as Iris (the user's assistant) for some minutes without asking the user.",
             mapOf("contact" to s("contact or chat name, empty to stop"), "auto" to b("true = you reply on your own"), "minutes" to i("how long, 1-15, default 5")), listOf("contact")))
         .put(f("chat_send", "Send a message in the chat that chat_mode opened.", mapOf("message" to s("text"), "confirmed" to confirmed, "user_dictated" to b("true when the user told you what to say")), listOf("message")))
-        .put(f("unlock_phone", "Ask the user to unlock the phone (needed for screen tasks while it is locked)."))
+        .put(f("unlock_phone", "Unlock the phone (needed for screen tasks while it is locked). If the user has PIN unlock on, they must say their code word.",
+            mapOf("code" to s("the code word exactly as the user just said it, if they said one")), listOf()))
         .put(f("set_busy_mode", "Busy/driving mode: automatically reply once to personal WhatsApp chats.", mapOf("on" to b("on or off"), "message" to s("optional reply text")), listOf("on")))
         .put(f("read_notifications", "Read the latest notifications, optionally from one app.", mapOf("app" to s("optional app name"))))
         // time
