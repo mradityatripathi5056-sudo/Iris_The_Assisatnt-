@@ -111,7 +111,9 @@ object Tools {
         .put(f("run_routine", "Run a routine of several settings.", mapOf("name" to p("STRING", "routine", listOf("good_night", "good_morning", "driving", "meeting", "home"))), listOf("name")))
         // media and places
         .put(f("media", "Control playback.", mapOf("action" to p("STRING", "action", listOf("play_pause", "next", "previous"))), listOf("action")))
-        .put(f("play_music", "Play a song, artist or playlist.", mapOf("query" to s("what to play"), "app" to p("STRING", "app", listOf("any", "youtube_music", "spotify", "youtube"))), listOf("query")))
+        .put(f("play_music", "Play a song, artist, playlist or mood in a music app. Use app=youtube ONLY if the user said YouTube.",
+            mapOf("query" to s("song / artist / playlist / mood, e.g. 'Arijit Singh sad songs'"),
+                "app" to p("STRING", "app", listOf("any", "youtube_music", "spotify", "jiosaavn", "gaana", "wynk", "amazon music", "youtube"))), listOf("query")))
         .put(f("take_photo", "Open the camera and take a photo.", mapOf("selfie" to b("true for front camera"))))
         .put(f("maps", "Google Maps: navigate somewhere or search nearby places.", mapOf("query" to s("place or 'petrol pump near me'"), "navigate" to b("true to start navigation")), listOf("query")))
         .put(f("open_link", "Open a web link.", mapOf("url" to s("https link")), listOf("url")))

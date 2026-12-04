@@ -59,31 +59,39 @@ class LockActivity : Activity() {
         instance = this
         val d = resources.displayMetrics.density
         val root = FrameLayout(this)
-        root.addView(CyberView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.background = Theme.textured(this)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.gravity = Gravity.CENTER_HORIZONTAL
-        val av = AvatarView(this)
+        val av = PortraitView(this, 18f)
         av.persona = Now.persona
-        col.addView(av, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (340 * d).toInt()))
+        col.addView(av, LinearLayout.LayoutParams((170 * d).toInt(), (212 * d).toInt()))
+        val name = TextView(this)
+        name.text = Now.persona
+        name.textSize = 24f
+        name.typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL)
+        name.setTextColor(Theme.ink)
+        name.gravity = Gravity.CENTER
+        col.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (14 * d).toInt() })
         status = TextView(this)
         status.text = EventLog.status
-        status.textSize = 18f
-        status.setTextColor(Theme.cyan)
+        status.textSize = 13.5f
+        status.setTextColor(Theme.muted)
         status.gravity = Gravity.CENTER
-        col.addView(status)
+        col.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (4 * d).toInt() })
         val b = Button(this)
         b.text = "Unlock karo"
         b.setAllCaps(false)
-        b.setTextColor(Theme.bg)
-        b.background = GradientDrawable().apply { setColor(Theme.accent); cornerRadius = 8 * d }
+        b.textSize = 13.5f
+        b.setTextColor(android.graphics.Color.WHITE)
+        b.stateListAnimator = null
+        b.background = GradientDrawable().apply { setColor(Theme.accent); cornerRadius = 10 * d }
         b.setOnClickListener { unlock() }
-        val blp = LinearLayout.LayoutParams((220 * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
-        blp.topMargin = (24 * d).toInt()
+        val blp = LinearLayout.LayoutParams((180 * d).toInt(), (44 * d).toInt())
+        blp.topMargin = (20 * d).toInt()
         col.addView(b, blp)
         val flp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         root.addView(col, flp)
-        root.setBackgroundColor(Theme.bg)
         setContentView(root)
         if (intent?.getBooleanExtra(EXTRA_UNLOCK, false) == true) unlock()
     }

@@ -61,7 +61,7 @@ class Orb(private val app: Context, private val onTap: () -> Unit) {
             val v = EdgeView(ctx, c)
             v.state = cur
             val p = WindowManager.LayoutParams(
-                (64 * d).toInt(), (84 * d).toInt(), type,
+                (46 * d).toInt(), (62 * d).toInt(), type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             )
@@ -168,10 +168,10 @@ class Orb(private val app: Context, private val onTap: () -> Unit) {
             glow += (want - glow) * 0.15f
 
             // pill docked to the right edge, rounded on the left side
-            val pillW = 46f * d
+            val pillW = 33f * d
             val left = w - pillW
-            val r = (h - 12f * d) / 2f
-            val top = 6f * d
+            val r = (h - 10f * d) / 2f
+            val top = 5f * d
             path.reset()
             path.moveTo(w, top)
             path.lineTo(left + r, top)
@@ -182,11 +182,11 @@ class Orb(private val app: Context, private val onTap: () -> Unit) {
 
             if (glow > 0.02f) {
                 fill.color = a(color, (90 * glow).toInt())
-                fill.setShadowLayer((10f + 10f * glow) * d, 0f, 0f, a(color, (230 * glow).coerceAtMost(255f).toInt()))
+                fill.setShadowLayer((6f + 6f * glow) * d, 0f, 0f, a(color, (230 * glow).coerceAtMost(255f).toInt()))
                 c.drawPath(path, fill)
                 fill.clearShadowLayer()
             }
-            fill.color = if (down) Color.parseColor("#2A2858") else Color.parseColor("#15162E")
+            fill.color = if (down) Color.parseColor("#2A2A2F") else Color.parseColor("#1B1B1E")
             fill.alpha = 235
             c.drawPath(path, fill)
             line.color = a(color, if (active) 255 else 120)
@@ -194,23 +194,23 @@ class Orb(private val app: Context, private val onTap: () -> Unit) {
             c.drawPath(path, line)
 
             // circle + waveform icon
-            val cx = left + r + 3f * d
+            val cx = left + r + 2f * d
             val cy = top + r
-            line.strokeWidth = 1.6f * d
+            line.strokeWidth = 1.3f * d
             line.color = a(color, if (active) 255 else 150)
-            c.drawCircle(cx, cy, 13f * d, line)
+            c.drawCircle(cx, cy, 9.5f * d, line)
             bar.color = a(color, if (active) 255 else 170)
-            bar.strokeWidth = 2.4f * d
+            bar.strokeWidth = 1.8f * d
             val heights = floatArrayOf(0.35f, 0.65f, 1f, 0.65f, 0.35f)
             for (i in heights.indices) {
-                val x = cx + (i - 2) * 4.2f * d
+                val x = cx + (i - 2) * 3.1f * d
                 val wob = when (state) {
                     State.IDLE -> 1f
                     State.CONNECTING -> 0.6f + 0.4f * abs(sin(t * 6f + i))
                     State.LISTENING -> 0.7f + 0.3f * abs(sin(t * 3f + i)) + level
                     State.SPEAKING -> 0.4f + (0.4f + level * 1.4f) * abs(sin(t * 14f + i * 1.3f))
                 }
-                val hh = (6.5f * d * heights[i] * wob).coerceAtMost(9.5f * d)
+                val hh = (4.6f * d * heights[i] * wob).coerceAtMost(6.8f * d)
                 c.drawLine(x, cy - hh, x, cy + hh, bar)
             }
             if (active || down) postInvalidateOnAnimation() else postInvalidateDelayed(500)

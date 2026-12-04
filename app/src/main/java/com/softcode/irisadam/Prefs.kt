@@ -95,6 +95,16 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("want_on", false)
         set(v) = p.edit().putBoolean("want_on", v).apply()
 
+    /** Which app plays songs: auto, ytmusic, spotify, jiosaavn, gaana, wynk, amazon. */
+    var musicApp: String
+        get() = p.getString("music_app", "auto") ?: "auto"
+        set(v) = p.edit().putString("music_app", v).apply()
+
+    /** Sharp, cheeky comebacks when someone is rude. */
+    var savage: Boolean
+        get() = p.getBoolean("savage", false)
+        set(v) = p.edit().putBoolean("savage", v).apply()
+
     var pinUnlock: Boolean
         get() = p.getBoolean("pin_unlock", false)
         set(v) = p.edit().putBoolean("pin_unlock", v).apply()

@@ -1077,35 +1077,61 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
             SystemClock.sleep(600)
         }
         if (app == "youtube") return youtubePlay(query, am)
-        val apps = when (app) {
-            "spotify" -> listOf(SPOTIFY)
-            "youtube_music" -> listOf(YTMUSIC)
-            else -> listOf(SPOTIFY, YTMUSIC, "com.jio.media.jiobeats", "com.gaana")
-        }.filter { installed(it) }
+        // music apps in order: the one asked for, the one set in Iris settings, then the rest
+        val known = linkedMapOf(
+            "ytmusic" to YTMUSIC, "spotify" to SPOTIFY, "jiosaavn" to "com.jio.media.jiobeats", "gaana" to "com.gaana",
+            "wynk" to "com.bsbportal.music", "amazon" to "com.amazon.mp3", "apple" to "com.apple.android.music"
+        )
+        val asked = when (app) {
+            "spotify" -> SPOTIFY
+            "youtube_music" -> YTMUSIC
+            else -> AppGuide.matches(ctx, app).firstOrNull()?.pkgs?.firstOrNull { it in known.values }
+        }
+        val order = (listOfNotNull(asked, known[prefs.musicApp]) + known.values).distinct().filter { installed(it) }
+        if (order.isEmpty()) {
+            return youtubePlay(query, am) + " (Phone mein koi music app nahi mila, isliye YouTube par chalaya.)"
+        }
         val pm = ctx.packageManager
-        for (pkg in apps) {
+        for (pkg in order) {
+            val label = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
+            // 1) the standard "play this song" request; good apps start playing straight away
             val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                 .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
                 .putExtra(SearchManager.QUERY, query)
                 .setPackage(pkg)
-            if (i.resolveActivity(pm) == null) continue
-            try {
-                launch(i)
-            } catch (e: Exception) {
-                continue
-            }
-            val label = try { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() } catch (e: Exception) { pkg }
-            if (waitPlaying(am, 6000)) return "'$query' $label par chal gaya. Ek line bolo aur end_conversation karo taaki gaana disturb na ho."
-            val p = pc()
-            if (p != null) {
-                p.waitForPackage(pkg, 1500)
-                SystemClock.sleep(800)
-                if (p.playFirstResult(query) && waitPlaying(am, 5000)) {
-                    return "'$query' $label par chal gaya. Ek line bolo aur end_conversation karo."
+            if (i.resolveActivity(pm) != null) {
+                try {
+                    launch(i)
+                    if (waitPlaying(am, 5000)) return "'$query' $label par chal gaya. Ek chhoti line bolo aur end_conversation karo taaki gaana disturb na ho."
+                } catch (_: Exception) {
                 }
             }
+            // 2) open the app's own search page and tap the first song
+            val q = Uri.encode(query)
+            val link = when (pkg) {
+                YTMUSIC -> "https://music.youtube.com/search?q=$q"
+                SPOTIFY -> "spotify:search:$q"
+                "com.jio.media.jiobeats" -> "https://www.jiosaavn.com/search/$q"
+                "com.gaana" -> "https://gaana.com/search/$q"
+                else -> null
+            }
+            val p = pc() ?: continue
+            try {
+                if (link != null) launch(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(pkg))
+                else if (i.resolveActivity(pm) == null) pm.getLaunchIntentForPackage(pkg)?.let { launch(it) }
+            } catch (_: Exception) {
+                continue
+            }
+            p.waitForPackage(pkg, 3000)
+            SystemClock.sleep(1200)
+            if (am.isMusicActive) return "'$query' $label par chal gaya. Ek chhoti line bolo aur end_conversation karo."
+            if (p.playFirstResult(query) && waitPlaying(am, 5000)) {
+                return "'$query' $label par chal gaya. Ek chhoti line bolo aur end_conversation karo."
+            }
         }
-        return youtubePlay(query, am)
+        val p = pc()
+        val shown = p?.let { "\n" + it.screenAfterAction() } ?: ""
+        return "Music app mein '$query' apne aap nahi chala. Is screen par gaane ka naam dhoondh kar tap karo (YouTube mat kholna jab tak user na kahe).$shown"
     }
 
     private fun youtubePlay(query: String, am: AudioManager): String {

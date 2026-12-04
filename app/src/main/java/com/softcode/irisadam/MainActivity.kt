@@ -6,6 +6,7 @@ import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -37,7 +38,8 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var statusTv: TextView
     private lateinit var startBtn: Button
-    private lateinit var avatar: AvatarView
+    private lateinit var avatar: PortraitView
+    private lateinit var nameTv: TextView
     private lateinit var irisTab: Button
     private lateinit var adamTab: Button
     private lateinit var chatBox: LinearLayout
@@ -126,15 +128,23 @@ class MainActivity : Activity() {
         return t
     }
 
+    private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
     private fun button(s: String, filled: Boolean = false, onClick: () -> Unit): Button {
         val b = Button(this)
         b.text = s
         b.setAllCaps(false)
-        b.textSize = 14f
-        b.setTextColor(if (filled) Theme.bg else Theme.ink)
-        b.background = box(if (filled) Theme.accent else Theme.card2, 6, if (filled) null else Theme.cyan)
+        b.textSize = 13.5f
+        b.typeface = medium
+        b.letterSpacing = 0.01f
+        b.setTextColor(if (filled) Color.WHITE else Theme.ink)
+        b.background = android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(Color.argb(40, 255, 255, 255)),
+            box(if (filled) Theme.accent else Color.TRANSPARENT, 10, if (filled) null else Theme.line), null
+        )
         b.stateListAnimator = null
-        b.setPadding(dp(14), dp(10), dp(14), dp(10))
+        b.minHeight = dp(44)
+        b.setPadding(dp(16), dp(8), dp(16), dp(8))
         b.setOnClickListener { onClick() }
         return b
     }
@@ -158,7 +168,7 @@ class MainActivity : Activity() {
         e.setTextColor(Theme.ink)
         e.setHintTextColor(Theme.muted)
         e.setSingleLine(true)
-        e.backgroundTintList = ColorStateList.valueOf(Theme.cyan)
+        e.backgroundTintList = ColorStateList.valueOf(Theme.line)
         e.inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
         fields[key] = e
         return e
@@ -179,7 +189,7 @@ class MainActivity : Activity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.VOICES)
         val i = Prefs.VOICES.indexOf(selected)
         if (i >= 0) sp.setSelection(i)
-        sp.backgroundTintList = ColorStateList.valueOf(Theme.cyan)
+        sp.backgroundTintList = ColorStateList.valueOf(Theme.muted)
         fields[key] = sp
         return sp
     }
@@ -192,7 +202,7 @@ class MainActivity : Activity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items.map { it.first })
         val i = items.indexOfFirst { it.second == selected }
         if (i >= 0) sp.setSelection(i)
-        sp.backgroundTintList = ColorStateList.valueOf(Theme.cyan)
+        sp.backgroundTintList = ColorStateList.valueOf(Theme.muted)
         fields[key] = sp
         choiceValues[key] = items.map { it.second }
         return sp
@@ -267,19 +277,21 @@ class MainActivity : Activity() {
 
     /** A collapsible card. */
     private fun section(parent: LinearLayout, title: String, open: Boolean = false): LinearLayout {
-        val head = text((if (open) "−  " else "+  ") + title, 16f, Theme.ink, true)
-        head.setPadding(dp(4), dp(18), 0, dp(8))
-        parent.addView(head)
+        val head = text((if (open) "−   " else "+   ") + title, 14.5f, Theme.ink)
+        head.typeface = medium
+        head.setPadding(dp(16), dp(14), dp(16), dp(14))
+        head.background = box(Theme.card, 12, Theme.line)
+        parent.addView(head, lp(top = 8))
         val body = LinearLayout(this)
         body.orientation = LinearLayout.VERTICAL
-        body.setPadding(dp(14), dp(10), dp(14), dp(14))
-        body.background = box(Theme.card, 10, Theme.card2)
+        body.setPadding(dp(16), dp(6), dp(16), dp(16))
+        body.background = box(Theme.card, 12, Theme.line)
         body.visibility = if (open) View.VISIBLE else View.GONE
         parent.addView(body)
         head.setOnClickListener {
             val show = body.visibility != View.VISIBLE
             body.visibility = if (show) View.VISIBLE else View.GONE
-            head.text = (if (show) "−  " else "+  ") + title
+            head.text = (if (show) "−   " else "+   ") + title
         }
         return body
     }
@@ -288,50 +300,50 @@ class MainActivity : Activity() {
 
     private fun build(): View {
         scroll = ScrollView(this)
-        scroll.setBackgroundColor(Theme.bg)
+        scroll.background = Theme.textured(this)
         scroll.isFillViewport = true
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(14), dp(14), dp(14), dp(40))
+        col.setPadding(dp(16), dp(18), dp(16), dp(40))
         scroll.addView(col)
 
-        // hero: animated character in a neon room
-        val hero = FrameLayout(this)
-        hero.background = box(Theme.card, 14)
-        hero.clipToOutline = true
-        hero.addView(CyberView(this), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        avatar = AvatarView(this)
-        val alp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(250))
-        alp.topMargin = dp(8)
-        hero.addView(avatar, alp)
-        val title = text("IRIS", 26f, Theme.ink, true)
-        title.letterSpacing = 0.3f
-        title.setPadding(dp(16), dp(12), 0, 0)
-        hero.addView(title)
-        statusTv = text(EventLog.status, 14f, Theme.cyan, true)
-        statusTv.gravity = Gravity.CENTER
-        val slp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
-        slp.bottomMargin = dp(12)
-        hero.addView(statusTv, slp)
-        col.addView(hero, lp(h = dp(300)))
-
-        // persona tabs
+        // header: small portrait on the left, name, status and controls on the right
+        val hero = LinearLayout(this)
+        hero.gravity = Gravity.CENTER_VERTICAL
+        hero.setPadding(dp(12), dp(12), dp(12), dp(12))
+        hero.background = box(Theme.card, 16, Theme.line)
+        avatar = PortraitView(this, 14f)
+        hero.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(140)))
+        val side = LinearLayout(this)
+        side.orientation = LinearLayout.VERTICAL
+        val small = text("PERSONAL ASSISTANT", 10.5f, Theme.muted)
+        small.letterSpacing = 0.18f
+        side.addView(small)
+        nameTv = text("Iris", 26f, Theme.ink)
+        nameTv.typeface = Typeface.create("serif", Typeface.NORMAL)
+        side.addView(nameTv, lp(top = 2))
+        statusTv = text(EventLog.status, 12.5f, Theme.muted)
+        statusTv.maxLines = 2
+        side.addView(statusTv, lp(top = 2))
         val tabs = LinearLayout(this)
         irisTab = button("Iris") { pick("Iris") }
         adamTab = button("Adam") { pick("Adam") }
+        irisTab.minHeight = dp(34); adamTab.minHeight = dp(34)
+        irisTab.textSize = 12.5f; adamTab.textSize = 12.5f
         tabs.addView(irisTab, weighted())
-        tabs.addView(adamTab, weighted(8))
-        col.addView(tabs, lp(top = 10))
-        pick("Iris")
-
+        tabs.addView(adamTab, weighted(6))
+        side.addView(tabs, lp(top = 8))
         startBtn = button("Start", filled = true) { toggleService() }
-        col.addView(startBtn, lp(top = 8))
+        side.addView(startBtn, lp(top = 6))
+        hero.addView(side, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14) })
+        col.addView(hero)
+        pick("Iris")
 
         // chat
         val chatCard = LinearLayout(this)
         chatCard.orientation = LinearLayout.VERTICAL
         chatCard.setPadding(dp(10), dp(10), dp(10), dp(10))
-        chatCard.background = box(Theme.card, 10, Theme.card2)
+        chatCard.background = box(Theme.card, 16, Theme.line)
         chatBox = LinearLayout(this)
         chatBox.orientation = LinearLayout.VERTICAL
         chatCard.addView(chatBox)
@@ -341,7 +353,8 @@ class MainActivity : Activity() {
         input.hint = "Type karke command do..."
         input.setTextColor(Theme.ink)
         input.setHintTextColor(Theme.muted)
-        input.backgroundTintList = ColorStateList.valueOf(Theme.accent)
+        input.backgroundTintList = ColorStateList.valueOf(Theme.line)
+        input.textSize = 14f
         input.imeOptions = EditorInfo.IME_ACTION_SEND
         input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         input.setOnEditorActionListener { _, id, _ ->
@@ -374,6 +387,10 @@ class MainActivity : Activity() {
         s.addView(label("Mic ki sunne ki taakat"))
         s.addView(choice("boost", listOf("High (achha)" to "2", "Bahut high (door se bhi)" to "3", "Normal" to "1"), prefs.micBoost.toString()))
         s.addView(check("ns", "Noise kam karo (shor wali jagah, lekin dheemi aawaz kam sunegi)", prefs.noiseSuppress))
+        s.addView(label("Gaane kis app par chalein"))
+        s.addView(choice("music", listOf("Apne aap (jo app ho)" to "auto", "YouTube Music" to "ytmusic", "Spotify" to "spotify", "JioSaavn" to "jiosaavn",
+            "Gaana" to "gaana", "Wynk" to "wynk", "Amazon Music" to "amazon"), prefs.musicApp))
+        s.addView(check("savage", "Savage mode: koi badtameezi ya gaali de to Iris bhi tez jawab de", prefs.savage))
         s.addView(check("lock", "Phone lock ho tab bhi Iris screen par aaye", prefs.lockScreen))
         s.addView(check("search", "Google Search se taaza jaankari", prefs.search))
         s.addView(check("easy", "Aasaan wake word (zyada sensitive)", prefs.easyWake))
@@ -387,6 +404,19 @@ class MainActivity : Activity() {
         s.addView(button("Model limit record saaf karo") {
             GeminiLive.Health.reset(this)
             toast("Saare models dobara try honge")
+        }, lp(top = 6))
+
+        // avatar
+        val av = section(col, "Avatar: photo aur video")
+        av.addView(text("Iris / Adam ke liye apni pasand ki photo chuniye. Chahein to do chhote video bhi: ek chup rehne ka (idle) " +
+            "aur ek bolte hue ka. Iris bolegi tab bolne wala video chalega. Ye upar chune gaye naam (Iris ya Adam) ke liye lagega.", 12.5f, Theme.muted))
+        av.addView(button("Photo chuno") { pickMedia("img", "image/*") }, lp(top = 10))
+        av.addView(button("Idle video chuno (chup rehte hue)") { pickMedia("idle", "video/*") }, lp(top = 6))
+        av.addView(button("Bolte hue ka video chuno") { pickMedia("talk", "video/*") }, lp(top = 6))
+        av.addView(button("Avatar hatao (default)") {
+            Avatar.clear(this, persona)
+            avatar.load()
+            toast("Default avatar")
         }, lp(top = 6))
 
         // announcements
@@ -529,10 +559,11 @@ class MainActivity : Activity() {
         persona = p
         avatar.persona = p
         Now.persona = p
-        irisTab.background = box(if (p == "Iris") Theme.iris else Theme.card2, 6, Theme.iris)
-        irisTab.setTextColor(if (p == "Iris") Theme.bg else Theme.ink)
-        adamTab.background = box(if (p == "Adam") Theme.adam else Theme.card2, 6, Theme.adam)
-        adamTab.setTextColor(if (p == "Adam") Theme.bg else Theme.ink)
+        irisTab.background = box(if (p == "Iris") Theme.card2 else Color.TRANSPARENT, 10, if (p == "Iris") Theme.iris else Theme.line)
+        adamTab.background = box(if (p == "Adam") Theme.card2 else Color.TRANSPARENT, 10, if (p == "Adam") Theme.adam else Theme.line)
+        irisTab.setTextColor(if (p == "Iris") Theme.ink else Theme.muted)
+        adamTab.setTextColor(if (p == "Adam") Theme.ink else Theme.muted)
+        if (::nameTv.isInitialized) nameTv.text = p
     }
 
     private fun addBubble(l: EventLog.Line, scrollDown: Boolean = true) {
@@ -540,16 +571,15 @@ class MainActivity : Activity() {
             val who = if (l.role == "adam") "Adam" else "Iris"
             if (Now.persona != who) avatar.persona = who
         }
-        val t = text(l.text, 14.5f, if (l.role == "sys") Theme.muted else Theme.ink)
+        val t = text(l.text, if (l.role == "sys") 12f else 14f, if (l.role == "sys") Theme.muted else Theme.ink)
         t.setPadding(dp(12), dp(8), dp(12), dp(8))
-        t.maxWidth = (resources.displayMetrics.widthPixels * 0.72).toInt()
-        val color = when (l.role) {
-            "me" -> Theme.card2
-            "sys" -> Theme.bg
-            "adam" -> Theme.adam
-            else -> Theme.iris
+        t.setLineSpacing(0f, 1.15f)
+        t.maxWidth = (resources.displayMetrics.widthPixels * 0.74).toInt()
+        t.background = when (l.role) {
+            "me" -> box(Theme.card2, 14)
+            "sys" -> null
+            else -> box(Color.TRANSPARENT, 14, withAlpha(if (l.role == "adam") Theme.adam else Theme.iris, 110))
         }
-        t.background = if (l.role == "me") box(color, 12, Theme.cyan) else box(withAlpha(color, 60), 12, color)
         val p = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         p.topMargin = dp(6)
         p.gravity = when (l.role) {
@@ -629,6 +659,8 @@ class MainActivity : Activity() {
         prefs.adamVoice = sel("adamVoice", "Charon")
         prefs.userName = str("name")
         prefs.search = bool("search")
+        prefs.musicApp = sel2("music", "auto")
+        prefs.savage = bool("savage")
         prefs.confirmMode = sel2("confirm", "smart")
         prefs.micBoost = sel2("boost", "2").toIntOrNull() ?: 2
         prefs.noiseSuppress = bool("ns")
@@ -692,6 +724,28 @@ class MainActivity : Activity() {
             .setMessage(msg)
             .setPositiveButton("OK", null)
             .show()
+    }
+
+    private var pickKind = "img"
+
+    private fun pickMedia(kind: String, type: String) {
+        pickKind = kind
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type)
+        try {
+            startActivityForResult(i, 4100)
+        } catch (e: Exception) {
+            toast("File chunne wala app nahi mila")
+        }
+    }
+
+    @Deprecated("Activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 4100 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val ok = Avatar.save(this, persona, pickKind, uri)
+        avatar.load()
+        toast(if (ok) "Avatar set ho gaya" else "File copy nahi hui")
     }
 
     private fun ready(): Boolean {
