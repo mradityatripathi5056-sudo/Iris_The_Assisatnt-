@@ -212,11 +212,11 @@ class PhoneControl : AccessibilityService() {
 
     /** Waits for the screen to settle after an action, then returns it. */
     fun screenAfterAction(): String {
-        SystemClock.sleep(300)
+        SystemClock.sleep(200)
         var last = sigOf(snapshot())
-        val end = SystemClock.elapsedRealtime() + 1800
+        val end = SystemClock.elapsedRealtime() + 1500
         while (SystemClock.elapsedRealtime() < end) {
-            SystemClock.sleep(250)
+            SystemClock.sleep(180)
             val now = sigOf(snapshot())
             if (now == last) break
             last = now

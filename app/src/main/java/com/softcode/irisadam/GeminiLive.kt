@@ -46,14 +46,15 @@ class GeminiLive(
         val ms = models.map { it.trim().removePrefix("models/") }.filter { it.isNotBlank() }.distinct()
         val ks = keys.map { it.trim() }.filter { it.isNotBlank() }.distinct()
         val all = ks.flatMap { k -> ms.map { m -> Route(k, m) } }
-        val healthy = all.filter { Health.ok(ctx, it.key, it.model) }
-        healthy.ifEmpty { all }
+        val healthy = all.filter { Health.ok(ctx, it.key, it.model) }.ifEmpty { all }
+        // the route that worked last time goes first, so no time is lost on ones that fail
+        val good = Health.lastGood(ctx)
+        healthy.sortedBy { if (Health.id(it.key, it.model) == good) 0 else 1 }
     }
     private var idx = 0
-    private val client = OkHttpClient.Builder()
-        .pingInterval(20, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
+    private val client = sharedClient
+    @Volatile private var startedAt = 0L
+    @Volatile private var think = true
 
     @Volatile private var ws: WebSocket? = null
     @Volatile var ready = false
@@ -72,6 +73,7 @@ class GeminiLive(
             return
         }
         ready = false
+        startedAt = System.currentTimeMillis()
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta." +
             "GenerativeService.BidiGenerateContent?key=" + URLEncoder.encode(r.key, "UTF-8")
         ws = client.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
@@ -120,6 +122,11 @@ class GeminiLive(
             connect()
             return
         }
+        if (!wasReady && think && r.contains("think")) {
+            think = false
+            connect()
+            return
+        }
         if (!wasReady && useSearch && (r.contains("search") || r.contains("tool"))) {
             EventLog.add("Google Search is model par nahi chala, bina search ke dobara")
             useSearch = false
@@ -144,6 +151,8 @@ class GeminiLive(
         }
         if (!wasReady && !everReady && idx < routes.size - 1) {
             EventLog.add("'${route?.model}' se judte waqt error ($code) $reason. Agla try kar rahe hain...")
+            // skip it for a few hours, so every wake-up doesn't waste time on it again
+            if (route != null && code != -1) Health.markBad(ctx, route.key, route.model, 6 * 60)
             idx++
             connect()
             return
@@ -155,6 +164,8 @@ class GeminiLive(
         val gen = JSONObject()
             .put("responseModalities", JSONArray().put("AUDIO"))
             .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice))))
+        // no silent "thinking" before speaking: replies start sooner
+        if (think) gen.put("thinkingConfig", JSONObject().put("thinkingBudget", 0))
         val tools = JSONArray().put(JSONObject().put("functionDeclarations", functionDecls))
         if (useSearch) tools.put(JSONObject().put("googleSearch", JSONObject()))
         val setup = JSONObject()
@@ -173,7 +184,7 @@ class GeminiLive(
                         .put("startOfSpeechSensitivity", "START_SENSITIVITY_HIGH")
                         .put("endOfSpeechSensitivity", "END_SENSITIVITY_HIGH")
                         .put("prefixPaddingMs", 100)
-                        .put("silenceDurationMs", 450)
+                        .put("silenceDurationMs", 350)
                 )
             )
         }
@@ -187,6 +198,8 @@ class GeminiLive(
             synchronized(pending) {
                 ready = true
                 everReady = true
+                routes.getOrNull(idx)?.let { Health.setGood(ctx, it.key, it.model) }
+                EventLog.add("Gemini juda ${System.currentTimeMillis() - startedAt} ms mein ($model)")
                 toSend = ArrayList(pending)
                 pending.clear()
             }
@@ -271,5 +284,19 @@ class GeminiLive(
         }
 
         fun reset(ctx: Context) = p(ctx).edit().clear().apply()
+
+        fun id(key: String, model: String) = k(key, model)
+        fun lastGood(ctx: Context) = p(ctx).getString("last_good", "") ?: ""
+        fun setGood(ctx: Context, key: String, model: String) = p(ctx).edit().putString("last_good", k(key, model)).apply()
+    }
+
+    companion object {
+        /** One client for all sessions: DNS and TLS are reused, so connecting is faster. */
+        val sharedClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .pingInterval(20, TimeUnit.SECONDS)
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build()
+        }
     }
 }
