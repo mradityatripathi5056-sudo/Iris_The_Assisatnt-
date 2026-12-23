@@ -1,6 +1,6 @@
-# Iris & Adam
+# Eva & Adam
 
-Android voice assistant jo pura phone chala sakta hai. Neon cyberpunk theme, animated Iris aur Adam. "Iris" bolo to ladki ki aawaz, "Adam" bolo to ladke ki. Naam baat mein kahin bhi aa sakta hai: "Iris, WhatsApp kholo", "Adam bhai time kya hua".
+Android voice assistant jo pura phone chala sakta hai. Clean, warm theme, animated Eva aur Adam. "Eva" bolo to ladki ki aawaz, "Adam" bolo to ladke ki. Naam baat mein kahin bhi aa sakta hai: "Eva, WhatsApp kholo", "Adam bhai time kya hua".
 
 Aawaz aur dimaag: Gemini Live API (aapki apni API key). Wake word: Vosk, phone par offline (Indian English model).
 
@@ -19,7 +19,7 @@ Bank, UPI, payment aur trading apps mein ye kuch nahi dabata. Password aur OTP n
 
 ## APK kahan milega
 
-Har push par GitHub khud APK banata hai. Repo ke **Releases** mein sabse naya `Iris-Adam-XX.apk` download kariye.
+Har push par GitHub khud APK banata hai. Repo ke **Releases** mein sabse naya `Eva-Adam-XX.apk` download kariye.
 
 ## Pehli baar setup
 
@@ -31,7 +31,7 @@ Har push par GitHub khud APK banata hai. Repo ke **Releases** mein sabse naya `I
    - Phone control (Accessibility). Agar grey ho ya "Restricted setting" likha aaye: App info kholo, upar right ke 3 dots mein **Allow restricted settings**, phir dobara on kariye.
    - Notifications padhna
    - Battery: background mein chalne do. Xiaomi/Redmi/Realme/Vivo/Oppo par Autostart bhi on kariye aur Recent apps mein app ko lock kar dijiye.
-5. **Start** dabaiye. Notification mein "'Iris' ya 'Adam' boliye" dikhega.
+5. **Start** dabaiye. Notification mein "'Eva' ya 'Adam' boliye" dikhega.
 
 ## Kharcha
 
@@ -39,7 +39,7 @@ Gemini Live audio ka paisa aapki API key se lagta hai (taaza rate Google AI Stud
 
 ## Dikkat ho to
 
-- **Naam bolne par nahi jaagta:** paas se saaf "Iris" boliye. Setup mein "Aasaan wake word" on karke dekhiye.
+- **Naam bolne par nahi jaagta:** paas se saaf "Eva" boliye. Setup mein "Aasaan wake word" on karke dekhiye.
 - **Galti se jaag jaata hai:** "Aasaan wake word" off rakhiye.
 - **Khud ki aawaz sunke ruk jaati hai:** "Echo fix" on kariye, ya earphone lagaiye.
 - **Aawaz dheemi hai:** baat ke dauran volume button dabaiye (ye call volume hai).
