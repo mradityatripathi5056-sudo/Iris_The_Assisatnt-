@@ -17,7 +17,7 @@ object EventLog {
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     @Volatile
-    var status: String = "Band hai"
+    var status: String = "Off"
         private set
 
     fun add(s: String) {

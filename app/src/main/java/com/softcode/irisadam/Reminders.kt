@@ -113,7 +113,7 @@ object Reminders {
         )
         val n = android.app.Notification.Builder(ctx, "iris_remind")
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Nova abhi nahi sun rahi")
+            .setContentTitle("Nova is not listening")
             .setContentText(text)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text))
             .setContentIntent(start)

@@ -58,6 +58,9 @@ class MainActivity : Activity() {
     private var pendingPhoto: ByteArray? = null
     private lateinit var attachRow: LinearLayout
     private lateinit var attachImg: ImageView
+    private val pages = ArrayList<View>()
+    private val navBtns = ArrayList<Button>()
+    private lateinit var emptyState: LinearLayout
 
     private val logListener: (String) -> Unit = { line -> ui.post { appendLog(line) } }
     private val statusListener: (String) -> Unit = { s -> ui.post { statusTv.text = s; refreshStart() } }
@@ -85,15 +88,15 @@ class MainActivity : Activity() {
         scroll.post { scroll.scrollTo(0, chatBox.bottom) }
         ui.removeCallbacks(meter)
         ui.post(meter)
-        if (chatBox.childCount == 0) addBubble(EventLog.Line("sys", "'Nova' ya 'Adam' boliye, ya neeche type kariye."), false)
+        emptyState.visibility = if (chatBox.childCount == 0) View.VISIBLE else View.GONE
         statusTv.text = EventLog.status
         Diag.takePendingCrash()?.let {
-            EventLog.add("Pichhli baar app crash hua tha: $it")
-            toast("Pichhli baar app crash hua tha. Jaanch > 'Kya hua tha' mein details hain.")
+            EventLog.add("The app crashed last time: $it")
+            toast("The app crashed last time. See Settings → Diagnostics for details.")
         }
         if (prefs.wantOn && !accessibilityOn() && A11y.canSelfEnable(this)) {
             Thread { A11y.selfEnable(applicationContext) }.start()
-            EventLog.add("Accessibility band thi, wapas on ki")
+            EventLog.add("Accessibility was off; turned it back on")
         }
         // Nova was on before (app update, phone restart, or the phone stopped her): start again
         if (prefs.wantOn && !AssistantService.running && prefs.apiKey.isNotBlank() &&
@@ -101,10 +104,10 @@ class MainActivity : Activity() {
         ) {
             try {
                 AssistantService.start(this)
-                EventLog.add("Nova phir se chalu ki")
+                EventLog.add("Nova restarted automatically")
                 ui.postDelayed({ refreshStart() }, 600)
             } catch (e: Exception) {
-                EventLog.add("Nova chalu nahi hui: ${e.message}")
+                EventLog.add("Nova could not start: ${e.message}")
             }
         }
         refreshPerms()
@@ -229,10 +232,10 @@ class MainActivity : Activity() {
         override fun run() {
             if (AssistantService.running) {
                 val bars = (Now.mic * 20).toInt().coerceIn(0, 20)
-                meterTv.text = "Mic: " + "|".repeat(bars) + ".".repeat(20 - bars) + if (bars < 3) "  (dheema)" else ""
-                heardTv.text = "Wake word ne suna: " + Now.heard.ifBlank { "-" }
+                meterTv.text = "Mic: " + "|".repeat(bars) + ".".repeat(20 - bars) + if (bars < 3) "  (quiet)" else ""
+                heardTv.text = "Wake word heard: " + Now.heard.ifBlank { "-" }
             } else {
-                meterTv.text = "Mic: Start dabaiye, phir boliye"
+                meterTv.text = "Microphone: tap Start, then speak"
             }
             ui.postDelayed(this, 200)
         }
@@ -241,16 +244,16 @@ class MainActivity : Activity() {
     private fun geminiTest() {
         save(false)
         if (prefs.apiKey.isBlank()) {
-            testTv.text = "Pehle API key daaliye."
+            testTv.text = "Enter your API key first."
             return
         }
-        testTv.text = "Gemini se jud rahe hain..."
+        testTv.text = "Connecting to Gemini…"
         val t0 = System.currentTimeMillis()
         var g: GeminiLive? = null
         val l = object : GeminiLive.Listener {
             override fun onReady(model: String) {
                 val ms = System.currentTimeMillis() - t0
-                ui.post { testTv.text = "Gemini juda: $model (${ms} ms). Sab theek." }
+                ui.post { testTv.text = "Gemini connected: $model (${ms} ms). All good." }
                 g?.close()
             }
             override fun onAudio(pcm: ByteArray) {}
@@ -260,18 +263,18 @@ class MainActivity : Activity() {
             override fun onOutputText(t: String) {}
             override fun onToolCall(id: String, name: String, args: org.json.JSONObject) {}
             override fun onSwitched(model: String) {
-                ui.post { testTv.text = "Pehla model nahi chala, ab $model try ho raha hai..." }
+                ui.post { testTv.text = "First model failed, now trying $model…" }
             }
             override fun onClosed(reason: String, error: Boolean) {
-                if (error) ui.post { testTv.text = "Gemini nahi juda: $reason" }
+                if (error) ui.post { testTv.text = "Gemini did not connect: $reason" }
             }
         }
         val gl = GeminiLive(this, listOf(prefs.apiKey, prefs.backupKey), prefs.modelList(), prefs.irisVoice, "Test.", Tools.declarations(), prefs.search, l)
         g = gl
         gl.connect()
         ui.postDelayed({
-            if (testTv.text.startsWith("Gemini se jud")) {
-                testTv.text = "20 second mein nahi juda. Internet ya API key check kariye."
+            if (testTv.text.startsWith("Connecting to Gemini")) {
+                testTv.text = "No connection within 20 seconds. Check your internet or API key."
                 gl.close()
             }
         }, 20000)
@@ -306,212 +309,337 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- layout
 
-    private fun build(): View {
-        scroll = ScrollView(this)
-        scroll.background = Theme.textured(this)
-        scroll.isFillViewport = true
+    private fun showPage(i: Int) {
+        pages.forEachIndexed { idx, v -> v.visibility = if (idx == i) View.VISIBLE else View.GONE }
+        navBtns.forEachIndexed { idx, b ->
+            val sel = idx == i
+            b.setTextColor(if (sel) Color.WHITE else Theme.muted)
+            b.background = box(if (sel) Theme.accent else Color.TRANSPARENT, 14)
+        }
+        if (i == 3) refreshPerms()
+    }
+
+    private fun pageScroll(): Pair<ScrollView, LinearLayout> {
+        val sv = ScrollView(this)
+        sv.isFillViewport = true
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(16), dp(18), dp(16), dp(40))
-        scroll.addView(col)
+        col.setPadding(dp(16), dp(16), dp(16), dp(32))
+        sv.addView(col)
+        return sv to col
+    }
 
-        // header: small portrait on the left, name, status and controls on the right
-        val hero = LinearLayout(this)
-        hero.gravity = Gravity.CENTER_VERTICAL
-        hero.setPadding(dp(12), dp(12), dp(12), dp(12))
-        hero.background = box(Theme.card, 16, Theme.line)
-        avatar = PortraitView(this, 14f)
-        hero.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(140)))
-        val side = LinearLayout(this)
-        side.orientation = LinearLayout.VERTICAL
-        val small = text("PERSONAL ASSISTANT", 10.5f, Theme.muted)
-        small.letterSpacing = 0.18f
-        side.addView(small)
-        nameTv = text("Nova", 26f, Theme.ink)
-        nameTv.typeface = Typeface.create("serif", Typeface.NORMAL)
-        side.addView(nameTv, lp(top = 2))
-        statusTv = text(EventLog.status, 12.5f, Theme.muted)
-        statusTv.maxLines = 2
-        side.addView(statusTv, lp(top = 2))
-        val tabs = LinearLayout(this)
+    private fun pageTitle(parent: LinearLayout, title: String, sub: String) {
+        val t = text(title, 20f, Theme.ink, true)
+        parent.addView(t)
+        val s = text(sub, 12.5f, Theme.muted)
+        s.setPadding(0, dp(4), 0, dp(8))
+        parent.addView(s)
+    }
+
+    private fun featureCard(parent: LinearLayout, title: String, desc: String, status: String, action: () -> Unit) {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.setPadding(dp(16), dp(14), dp(16), dp(14))
+        card.background = box(Theme.card, 16, Theme.line)
+        card.isClickable = true
+        card.isFocusable = true
+        val head = LinearLayout(this)
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.addView(text(title, 15f, Theme.ink, true), weighted())
+        val st = text(status, 11f, Theme.good, true)
+        st.setPadding(dp(8), dp(3), dp(8), dp(3))
+        st.background = box(Theme.card2, 10, Theme.line)
+        head.addView(st)
+        card.addView(head)
+        val d = text(desc, 12.5f, Theme.muted)
+        d.setPadding(0, dp(5), 0, 0)
+        d.setLineSpacing(0f, 1.25f)
+        card.addView(d)
+        card.setOnClickListener { action() }
+        parent.addView(card, lp(top = 10))
+    }
+
+    private fun chip(parent: LinearLayout, label: String, action: () -> Unit) {
+        val b = button(label) { action() }
+        b.textSize = 12.5f
+        b.minHeight = dp(44)
+        parent.addView(b, weighted(4))
+    }
+
+    private fun askInChat(prompt: String) {
+        showPage(0)
+        input.setText(prompt)
+        sendTyped()
+    }
+
+    private fun build(): View {
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.background = Theme.textured(this)
+
+        // compact top bar
+        val top = LinearLayout(this)
+        top.gravity = Gravity.CENTER_VERTICAL
+        top.setPadding(dp(16), dp(12), dp(16), dp(10))
+        avatar = PortraitView(this, 24f)
+        top.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val nameCol = LinearLayout(this)
+        nameCol.orientation = LinearLayout.VERTICAL
+        nameCol.setPadding(dp(12), 0, dp(8), 0)
+        nameTv = text("Nova", 20f, Theme.ink, true)
+        nameCol.addView(nameTv)
+        statusTv = text(EventLog.status, 12f, Theme.muted)
+        statusTv.maxLines = 1
+        nameCol.addView(statusTv)
+        top.addView(nameCol, weighted())
+        val seg = LinearLayout(this)
+        seg.setPadding(dp(3), dp(3), dp(3), dp(3))
+        seg.background = box(Theme.card, 14, Theme.line)
         irisTab = button("Nova") { pick("Nova") }
         adamTab = button("Adam") { pick("Adam") }
-        irisTab.minHeight = dp(34); adamTab.minHeight = dp(34)
-        irisTab.textSize = 12.5f; adamTab.textSize = 12.5f
-        tabs.addView(irisTab, weighted())
-        tabs.addView(adamTab, weighted(6))
-        side.addView(tabs, lp(top = 8))
+        for (b in listOf(irisTab, adamTab)) {
+            b.minHeight = dp(44); b.textSize = 12.5f
+            b.setPadding(dp(10), dp(4), dp(10), dp(4))
+        }
+        seg.addView(irisTab)
+        seg.addView(adamTab)
+        top.addView(seg)
         startBtn = button("Start", filled = true) { toggleService() }
-        side.addView(startBtn, lp(top = 6))
-        hero.addView(side, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(14) })
-        col.addView(hero)
-        pick("Nova")
+        startBtn.minHeight = dp(44)
+        startBtn.setPadding(dp(14), dp(6), dp(14), dp(6))
+        top.addView(startBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+        root.addView(top)
+        val divider = View(this)
+        divider.setBackgroundColor(Theme.line)
+        root.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
 
-        // chat
-        val chatCard = LinearLayout(this)
-        chatCard.orientation = LinearLayout.VERTICAL
-        chatCard.setPadding(dp(10), dp(10), dp(10), dp(10))
-        chatCard.background = box(Theme.card, 16, Theme.line)
+        val frame = FrameLayout(this)
+        root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // ---------- CHAT ----------
+        val chatPage = LinearLayout(this)
+        chatPage.orientation = LinearLayout.VERTICAL
+        scroll = ScrollView(this)
+        scroll.isFillViewport = true
         chatBox = LinearLayout(this)
         chatBox.orientation = LinearLayout.VERTICAL
-        chatCard.addView(chatBox)
-        // attachment preview (photo chosen with +, removed with X, sent with Bhejo)
+        chatBox.setPadding(dp(16), dp(12), dp(16), dp(12))
+        scroll.addView(chatBox)
+        chatPage.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        emptyState = LinearLayout(this)
+        emptyState.orientation = LinearLayout.VERTICAL
+        emptyState.setPadding(dp(24), dp(28), dp(24), dp(8))
+        val greet = text("Hi, I'm Nova", 24f, Theme.ink, true)
+        greet.gravity = Gravity.CENTER_HORIZONTAL
+        emptyState.addView(greet)
+        val greetSub = text("Ask me anything, send a photo, or give me a task — I'll handle it.", 13.5f, Theme.muted)
+        greetSub.gravity = Gravity.CENTER_HORIZONTAL
+        greetSub.setPadding(0, dp(8), 0, dp(18))
+        greetSub.setLineSpacing(0f, 1.3f)
+        emptyState.addView(greetSub)
+        val chipRow1 = LinearLayout(this)
+        chip(chipRow1, "Plan my day") { askInChat("Plan my day: check my calendar, reminders and important messages, then tell me the plan.") }
+        chip(chipRow1, "Explain this photo") { showPage(0); pickPhoto() }
+        emptyState.addView(chipRow1)
+        val chipRow2 = LinearLayout(this)
+        chip(chipRow2, "Message someone") { askInChat("I want to message someone. Ask me who and what to say, then send it.") }
+        chip(chipRow2, "Set a reminder") { askInChat("Set a reminder for me. Ask me what and when, then set it.") }
+        emptyState.addView(chipRow2, lp(top = 8))
+        chatPage.addView(emptyState)
+
         attachRow = LinearLayout(this)
         attachRow.gravity = Gravity.CENTER_VERTICAL
+        attachRow.setPadding(dp(16), dp(6), dp(16), dp(2))
         attachRow.visibility = View.GONE
         attachImg = ImageView(this)
         attachImg.scaleType = ImageView.ScaleType.CENTER_CROP
-        attachRow.addView(attachImg, LinearLayout.LayoutParams(dp(56), dp(56)))
-        attachRow.addView(text("Photo taiyaar hai — sawaal likho ya seedha Bhejo dabao", 12.5f, Theme.muted), weighted(10))
-        attachRow.addView(button("X") { clearPendingPhoto() })
-        chatCard.addView(attachRow, lp(top = 8))
-        val row = LinearLayout(this)
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.addView(button("+") { pickPhoto() })
+        attachImg.background = box(Theme.card2, 10, Theme.line)
+        attachRow.addView(attachImg, LinearLayout.LayoutParams(dp(48), dp(48)))
+        attachRow.addView(text("Photo attached — add a question or just send", 12.5f, Theme.muted), weighted(10))
+        val removeBtn = button("✕") { clearPendingPhoto() }
+        removeBtn.minWidth = dp(44)
+        attachRow.addView(removeBtn)
+        chatPage.addView(attachRow)
+
+        val composer = LinearLayout(this)
+        composer.gravity = Gravity.CENTER_VERTICAL
+        composer.setPadding(dp(12), dp(8), dp(12), dp(12))
+        val plus = button("+") { pickPhoto() }
+        plus.textSize = 20f
+        plus.minWidth = dp(44)
+        plus.background = box(Theme.card, 22, Theme.line)
+        composer.addView(plus, LinearLayout.LayoutParams(dp(44), dp(44)))
         input = EditText(this)
-        input.hint = "Nova ko bolo ya likho..."
+        input.hint = "Message Nova…"
         input.setTextColor(Theme.ink)
         input.setHintTextColor(Theme.muted)
-        input.backgroundTintList = ColorStateList.valueOf(Theme.line)
-        input.textSize = 14f
+        input.textSize = 15f
+        input.maxLines = 4
+        input.setPadding(dp(16), dp(11), dp(16), dp(11))
+        input.background = box(Theme.card, 22, Theme.line)
         input.imeOptions = EditorInfo.IME_ACTION_SEND
-        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        input.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
         input.setOnEditorActionListener { _, id, _ ->
             if (id == EditorInfo.IME_ACTION_SEND) { sendTyped(); true } else false
         }
-        row.addView(input, weighted(6))
-        row.addView(button("Bhejo", filled = true) { sendTyped() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
-        row.addView(button("Bolo") { talk() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(6) })
-        chatCard.addView(row, lp(top = 6))
-        col.addView(chatCard, lp(top = 12))
+        composer.addView(input, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(8); rightMargin = dp(8) })
+        val mic = button("🎙") { talk() }
+        mic.textSize = 16f
+        mic.minWidth = dp(44)
+        mic.background = box(Theme.card, 22, Theme.line)
+        composer.addView(mic, LinearLayout.LayoutParams(dp(44), dp(44)))
+        val send = button("➤", filled = true) { sendTyped() }
+        send.textSize = 16f
+        send.minWidth = dp(44)
+        send.background = box(Theme.accent, 22)
+        composer.addView(send, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(8) })
+        chatPage.addView(composer)
+        frame.addView(chatPage)
+        pages.add(chatPage)
 
-        // setup
-        val s = section(col, "Brain & Voice (API key, aawaz)", prefs.apiKey.isBlank())
+        // ---------- FEATURES ----------
+        val (featScroll, featCol) = pageScroll()
+        pageTitle(featCol, "Features", "Everything Nova can do for you. Tap a card to try it.")
+        featureCard(featCol, "Voice Wake Word", "Say “Nova” or “Adam” anytime and just speak — no need to touch the phone.", if (AssistantService.running) "On" else "Tap Start") { talk() }
+        featureCard(featCol, "Photo Understanding", "Send any photo and Nova explains it, reads text, or answers questions about it.", "Ready") { showPage(0); pickPhoto() }
+        featureCard(featCol, "Screen Reading — Always On", "Nova looks at the screen before acting and verifies the result, so tasks finish correctly.", if (prefs.screenAlwaysOn) "On" else "Off") { showPage(3) }
+        featureCard(featCol, "Phone Control", "Opens apps, taps, types and scrolls for you — complete tasks across apps.", "Ready") { askInChat("Show me what you can control on my phone, then ask what I want done.") }
+        featureCard(featCol, "WhatsApp & Calls", "Sends messages, replies, reads chats and makes calls — immediately, without asking again.", "Ready") { askInChat("Check my recent WhatsApp messages and calls, then summarize what needs attention.") }
+        featureCard(featCol, "Connectors", "Gmail, Calendar, Drive, GitHub, Spotify and more — open and work in your apps.", "9 apps") { showPage(2) }
+        featureCard(featCol, "Automation", "Notification triage, follow-ups, battery saver, meeting and driving modes.", "Ready") { showPage(3) }
+        featureCard(featCol, "Memory", "Nova remembers your people, preferences and plans — and learns from corrections.", "On") { askInChat("What do you remember about me?") }
+        featureCard(featCol, "Reminders & Calendar", "Alarms, timers, reminders and calendar events by voice or text.", "Ready") { askInChat("What is on my calendar and reminder list today?") }
+        featureCard(featCol, "Music", "Plays songs that fit your mood in your music app.", "Ready") { askInChat("Play some good music for right now.") }
+        featureCard(featCol, "Daily Brief", "Weather, calendar, reminders, missed calls and important messages in one summary.", "Ready") { askInChat("Give me my daily brief.") }
+        frame.addView(featScroll)
+        pages.add(featScroll)
+
+        // ---------- CONNECTORS ----------
+        val (connScroll, connCol) = pageScroll()
+        pageTitle(connCol, "Connectors", "Nova can open these apps and work in them for you. Direct account sync needs your login or API key — Nova never shows a fake “connected” status.")
+        val connCard = LinearLayout(this)
+        connCard.orientation = LinearLayout.VERTICAL
+        connCard.setPadding(dp(16), dp(8), dp(16), dp(8))
+        connCard.background = box(Theme.card, 16, Theme.line)
+        connectorRow(connCard, "Gmail", "Read, write and send email", "com.google.android.gm", "https://mail.google.com")
+        connectorRow(connCard, "Google Calendar", "Events, reminders and your day plan", "com.google.android.calendar", "https://calendar.google.com")
+        connectorRow(connCard, "Google Drive", "Files and documents", "com.google.android.apps.docs", "https://drive.google.com")
+        connectorRow(connCard, "GitHub", "Repositories, code and issues", "com.github.android", "https://github.com")
+        connectorRow(connCard, "Spotify", "Songs and playlists", "com.spotify.music", "https://open.spotify.com")
+        connectorRow(connCard, "WhatsApp", "Messages, replies and calls", "com.whatsapp", "https://web.whatsapp.com")
+        connectorRow(connCard, "Telegram", "Chats and channels", "org.telegram.messenger", "https://web.telegram.org")
+        connectorRow(connCard, "Notion", "Notes and pages", "notion.id", "https://www.notion.so")
+        connectorRow(connCard, "Google Maps", "Directions and nearby places", "com.google.android.apps.maps", "https://maps.google.com")
+        connCol.addView(connCard, lp(top = 8))
+        frame.addView(connScroll)
+        pages.add(connScroll)
+
+        // ---------- SETTINGS ----------
+        val (setScroll, col) = pageScroll()
+        pageTitle(col, "Settings", "Set up Nova once — then just talk to her.")
+
+        val s = section(col, "Assistant & Voice")
         s.addView(label("Gemini API key (aistudio.google.com/apikey)"))
         s.addView(edit("key", "API key", prefs.apiKey, true))
-        s.addView(label("Backup API key (limit khatam hone par, optional)"))
-        s.addView(edit("key2", "Doosri API key", prefs.backupKey, true))
-        s.addView(label("Models (comma se alag, khali = default)"))
+        s.addView(label("Backup API key (optional, used when the limit runs out)"))
+        s.addView(edit("key2", "Second API key", prefs.backupKey, true))
+        s.addView(label("Models (comma separated, empty = default)"))
         s.addView(edit("model", Prefs.DEFAULT_MODEL, prefs.model))
-        s.addView(label("Nova ki aawaz"))
+        s.addView(label("Nova's voice"))
         s.addView(spinner("irisVoice", prefs.irisVoice))
-        s.addView(button("Nova ki aawaz suno") { test("Nova") }, lp(top = 4))
-        s.addView(label("Adam ki aawaz"))
+        s.addView(button("Hear Nova's voice") { test("Nova") }, lp(top = 4))
+        s.addView(label("Adam's voice"))
         s.addView(spinner("adamVoice", prefs.adamVoice))
-        s.addView(button("Adam ki aawaz suno") { test("Adam") }, lp(top = 4))
-        s.addView(label("Aapko kya bulayein (naam)"))
-        s.addView(edit("name", "Jaise: Aditya", prefs.userName))
-        s.addView(label("Confirmation (message/call se pehle poochhna)"))
-        s.addView(choice("confirm", listOf("Turant karo (sirf delete/switch off par poochho)" to "never", "Sirf jab Nova khud likhe" to "smart", "Har baar poochho" to "always"), prefs.confirmMode))
-        s.addView(label("Mic ki sunne ki taakat"))
-        s.addView(choice("boost", listOf("High (achha)" to "2", "Bahut high (door se bhi)" to "3", "Normal" to "1"), prefs.micBoost.toString()))
-        s.addView(check("ns", "Noise kam karo (shor wali jagah, lekin dheemi aawaz kam sunegi)", prefs.noiseSuppress))
-        s.addView(label("Gaane kis app par chalein"))
-        s.addView(choice("music", listOf("Apne aap (jo app ho)" to "auto", "YouTube Music" to "ytmusic", "Spotify" to "spotify", "JioSaavn" to "jiosaavn",
+        s.addView(button("Hear Adam's voice") { test("Adam") }, lp(top = 4))
+        s.addView(label("What should Nova call you?"))
+        s.addView(edit("name", "e.g. Aditya", prefs.userName))
+        s.addView(label("Confirmation before messages and calls"))
+        s.addView(choice("confirm", listOf("Act immediately (ask only for delete / switch off)" to "never", "Ask only when Nova writes it herself" to "smart", "Always ask first" to "always"), prefs.confirmMode))
+        s.addView(label("Microphone sensitivity"))
+        s.addView(choice("boost", listOf("High (recommended)" to "2", "Very high (from far away)" to "3", "Normal" to "1"), prefs.micBoost.toString()))
+        s.addView(check("ns", "Reduce noise (noisy places; quiet voices may be missed)", prefs.noiseSuppress))
+        s.addView(label("Music app"))
+        s.addView(choice("music", listOf("Automatic (whichever app is installed)" to "auto", "YouTube Music" to "ytmusic", "Spotify" to "spotify", "JioSaavn" to "jiosaavn",
             "Gaana" to "gaana", "Wynk" to "wynk", "Amazon Music" to "amazon"), prefs.musicApp))
-        s.addView(check("savage", "Savage mode: koi badtameezi ya gaali de to Nova bhi tez jawab de", prefs.savage))
-        s.addView(check("lock", "Phone lock ho tab bhi Nova screen par aaye", prefs.lockScreen))
-        s.addView(check("search", "Google Search se taaza jaankari", prefs.search))
-        s.addView(check("easy", "Aasaan wake word (zyada sensitive)", prefs.easyWake))
-        s.addView(check("half", "Echo fix: Nova bole tab mic band", prefs.halfDuplex))
+        s.addView(check("savage", "Savage mode: sharp comebacks if someone is rude", prefs.savage))
+        s.addView(check("lock", "Show Nova on the lock screen", prefs.lockScreen))
+        s.addView(check("search", "Fresh information from Google Search", prefs.search))
+        s.addView(check("easy", "Easy wake word (more sensitive)", prefs.easyWake))
+        s.addView(check("half", "Echo fix: mute mic while Nova speaks", prefs.halfDuplex))
         s.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
-        s.addView(button("Purani baatein (chat history) saaf karo") {
+        s.addView(button("Clear chat history") {
             EventLog.clearChat()
             chatBox.removeAllViews()
-            toast("History saaf")
+            emptyState.visibility = View.VISIBLE
+            toast("Chat history cleared")
         }, lp(top = 6))
-        s.addView(button("Model limit record saaf karo") {
+        s.addView(button("Clear model limit record") {
             GeminiLive.Health.reset(this)
-            toast("Saare models dobara try honge")
+            toast("All models will be tried again")
         }, lp(top = 6))
 
-        // avatar
-        val av = section(col, "Appearance: avatar photo aur video")
-        av.addView(text("Nova / Adam ke liye apni pasand ki photo chuniye. Chahein to do chhote video bhi: ek chup rehne ka (idle) " +
-            "aur ek bolte hue ka. Nova bolegi tab bolne wala video chalega. Ye upar chune gaye naam (Nova ya Adam) ke liye lagega.", 12.5f, Theme.muted))
-        av.addView(button("Photo chuno") { pickMedia("img", "image/*") }, lp(top = 10))
-        av.addView(button("Idle video chuno (chup rehte hue)") { pickMedia("idle", "video/*") }, lp(top = 6))
-        av.addView(button("Bolte hue ka video chuno") { pickMedia("talk", "video/*") }, lp(top = 6))
-        av.addView(button("Avatar hatao (default)") {
+        val av = section(col, "Appearance")
+        av.addView(text("Choose a photo for Nova / Adam. You can also add two short videos — one idle, one talking — which play while Nova speaks. Applies to the persona selected at the top.", 12.5f, Theme.muted))
+        av.addView(button("Choose photo") { pickMedia("img", "image/*") }, lp(top = 10))
+        av.addView(button("Choose idle video") { pickMedia("idle", "video/*") }, lp(top = 6))
+        av.addView(button("Choose talking video") { pickMedia("talk", "video/*") }, lp(top = 6))
+        av.addView(button("Remove avatar (default)") {
             Avatar.clear(this, persona)
             avatar.load()
-            toast("Default avatar")
+            toast("Default avatar restored")
         }, lp(top = 6))
 
-        // announcements
-        val a = section(col, "Messages, Calls & Busy Mode")
-        a.addView(check("annMsgs", "Naye WhatsApp message bolkar sunao", prefs.announceMsgs))
-        a.addView(check("annGroups", "Group ke message bhi sunao", prefs.announceGroups))
-        a.addView(check("annCalls", "Aane wali call batao (uthao / kaat do)", prefs.announceCalls))
-        a.addView(label("Chup rehne ka time (raat): shuru aur khatam, HH:MM"))
+        val a = section(col, "Messages & Calls")
+        a.addView(check("annMsgs", "Read new WhatsApp messages aloud", prefs.announceMsgs))
+        a.addView(check("annGroups", "Also read group messages", prefs.announceGroups))
+        a.addView(check("annCalls", "Announce incoming calls (answer / reject)", prefs.announceCalls))
+        a.addView(label("Quiet hours (start and end, HH:MM)"))
         val q = LinearLayout(this)
         q.addView(edit("qs", "23:00", prefs.quietStart), weighted())
         q.addView(edit("qe", "07:00", prefs.quietEnd), weighted(8))
         a.addView(q)
-        a.addView(check("busy", "Busy mode: personal chats ko apne aap ek reply", prefs.busyOn))
-        a.addView(label("Busy reply message (end mein 'Nova' ka naam judega)"))
-        a.addView(edit("busyMsg", "Abhi busy hoon...", prefs.busyMsg))
-        a.addView(label("Subah ka brief kab (HH:MM, khali = band)"))
+        a.addView(check("busy", "Busy mode: auto-reply once to personal chats", prefs.busyOn))
+        a.addView(label("Busy reply message (“Nova” is added at the end)"))
+        a.addView(edit("busyMsg", "I'm busy right now…", prefs.busyMsg))
+        a.addView(label("Morning brief time (HH:MM, empty = off)"))
         a.addView(edit("brief", "07:30", prefs.briefTime))
         a.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
 
-        // connectors
-        val cn = section(col, "Connectors (Gmail, GitHub, Spotify...)")
-        cn.addView(text(
-            "Nova in apps ko kholkar kaam kar sakti hai. Asli account sync (email/calendar data seedha padhna) " +
-                "ke liye aapka login/API key lagega — bina uske koi jhootha 'connected' nahi dikhega.",
-            12.5f, Theme.muted
-        ))
-        connectorRow(cn, "Gmail", "Email padhna, likhna, bhejna", "com.google.android.gm", "https://mail.google.com")
-        connectorRow(cn, "Google Calendar", "Event, reminder, din ka plan", "com.google.android.calendar", "https://calendar.google.com")
-        connectorRow(cn, "Google Drive", "Files aur documents", "com.google.android.apps.docs", "https://drive.google.com")
-        connectorRow(cn, "GitHub", "Repo, code, issues", "com.github.android", "https://github.com")
-        connectorRow(cn, "Spotify", "Gaane aur playlists", "com.spotify.music", "https://open.spotify.com")
-        connectorRow(cn, "WhatsApp", "Message, reply, call", "com.whatsapp", "https://web.whatsapp.com")
-        connectorRow(cn, "Telegram", "Chats aur channels", "org.telegram.messenger", "https://web.telegram.org")
-        connectorRow(cn, "Notion", "Notes aur pages", "notion.id", "https://www.notion.so")
-        connectorRow(cn, "Google Maps", "Rasta aur aas-paas ki jagah", "com.google.android.apps.maps", "https://maps.google.com")
-
-        // automation + screen reading
-        val au = section(col, "Automation & Screen Reading", true)
-        au.addView(check("screenAlways", "Screen Reading Always On: kaam dekh-dekh kar kare, ho gaya ya nahi khud verify kare", prefs.screenAlwaysOn))
-        au.addView(check("triage", "Notification triage: zaroori message pehle, baaki ka summary", prefs.notifTriage))
-        au.addView(check("followUp", "Follow-up: missed call / jawab na aaye to khud yaad dilaye", prefs.followUp))
-        au.addView(check("batteryAuto", "Battery kam ho to saver mode khud lagaye", prefs.batterySaverAuto))
-        au.addView(check("meetDrive", "Meeting/Driving mode: DND + busy reply khud lagaye-hataye", prefs.meetingDrivingAuto))
-        au.addView(text(
-            "Subah ka brief, busy reply aur quiet hours upar 'Messages, Calls & Busy Mode' mein hain. " +
-                "Bank, UPI, OTP aur password wali screen Nova kabhi nahi padhti.",
-            12.5f, Theme.muted
-        ))
+        val au = section(col, "Automation")
+        au.addView(check("screenAlways", "Screen Reading Always On: look before acting and verify the result", prefs.screenAlwaysOn))
+        au.addView(check("triage", "Notification triage: important messages first, summary for the rest", prefs.notifTriage))
+        au.addView(check("followUp", "Follow-up: remind me about missed calls and unanswered messages", prefs.followUp))
+        au.addView(check("batteryAuto", "Battery saver automatically when battery is low", prefs.batterySaverAuto))
+        au.addView(check("meetDrive", "Meeting / Driving mode: Do Not Disturb + busy reply automatically", prefs.meetingDrivingAuto))
+        au.addView(text("Morning brief, busy reply and quiet hours are under Messages & Calls. Nova never reads banking, UPI, OTP or password screens.", 12.5f, Theme.muted))
         au.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
 
-        // PIN unlock
-        val u = section(col, "Privacy & Safety: PIN se unlock (dhyan se)")
+        val u = section(col, "Privacy & Safety")
         u.addView(text(
-            "Nova aawaz se insaan nahi pehchanti. Isliye ye sirf tab unlock karegi jab aap apna code word bhi bolein " +
-                "(jaise: \"Nova, unlock karo, mango\"). PIN yahin type kariye, Nova ko kabhi bolkar mat bataiye. " +
-                "PIN phone ke Keystore mein encrypt hokar rehta hai aur kahin bheja nahi jata. Do baar fail hone par ye apne aap ruk jata hai.",
+            "Nova cannot recognise people by voice, so she unlocks only when you also say your code word " +
+                "(for example: “Nova, unlock karo, mango”). Type your PIN here — never say it aloud. " +
+                "The PIN is encrypted in the phone Keystore and never sent anywhere. After two failed attempts she stops automatically.",
             12.5f, Theme.muted
         ))
-        u.addView(check("pinOn", "PIN se unlock on", prefs.pinUnlock))
-        u.addView(label(if (Vault.hasPin(this)) "PIN (save hai; badalna ho to naya likhiye)" else "Phone ka PIN"))
-        val pinEt = edit("pin", "Sirf number", "", true)
+        u.addView(check("pinOn", "Unlock with PIN", prefs.pinUnlock))
+        u.addView(label(if (Vault.hasPin(this)) "PIN (saved — type a new one to change it)" else "Phone PIN"))
+        val pinEt = edit("pin", "Digits only", "", true)
         pinEt.inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         u.addView(pinEt)
-        u.addView(label("Code word (koi aisa shabd jo aam baat mein na aaye)"))
-        u.addView(edit("code", "Jaise: mango", prefs.codeWord))
+        u.addView(label("Code word (a word you don't use in normal conversation)"))
+        u.addView(edit("code", "e.g. mango", prefs.codeWord))
         u.addView(button("Save", filled = true) { savePin() }, lp(top = 8))
-        u.addView(button("PIN hatao") {
+        u.addView(button("Remove PIN") {
             Vault.clear(this)
             prefs.pinUnlock = false
             (fields["pinOn"] as? CheckBox)?.isChecked = false
-            toast("PIN hata diya")
+            toast("PIN removed")
         }, lp(top = 6))
 
-        // permissions
-        val p = section(col, "Permissions (sab OK hone chahiye)", true)
-        permRow(p, "Mic, contacts, SMS, call, calendar, photos", {
+        val p = section(col, "Permissions")
+        permRow(p, "Microphone, contacts, SMS, calls, calendar, photos", {
             val need = basePerms().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
             if (need.isNotEmpty()) requestPermissions(need.toTypedArray(), 1)
         }) { basePerms().all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } }
@@ -521,139 +649,160 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
-            toast("'Nova & Adam phone control' on kariye. 'Restricted setting' likha aaye to App info > 3 dots > Allow restricted settings.")
+            toast("Turn on “Nova & Adam phone control”. If you see “Restricted setting”, open App info → ⋮ → Allow restricted settings.")
         }) { accessibilityOn() }
-        permRow(p, "Accessibility band ho to Nova khud on kare (optional)", { adbHelp() }) { A11y.canSelfEnable(this) }
-        permRow(p, "Notifications padhna (WhatsApp, calls)", {
+        permRow(p, "Nova re-enables Accessibility herself (optional)", { adbHelp() }) { A11y.canSelfEnable(this) }
+        permRow(p, "Read notifications (WhatsApp, calls)", {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }) { notifAccessOn() }
-        permRow(p, "Battery: background mein chalne do", {
+        permRow(p, "Battery: allow running in background", {
             try {
                 startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             } catch (e: Exception) {
                 startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }
         }) { getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName) }
-        permRow(p, "Settings badalna (brightness)", {
+        permRow(p, "Modify system settings (brightness)", {
             startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
         }) { Settings.System.canWrite(this) }
         if (Build.VERSION.SDK_INT >= 31) {
-            permRow(p, "Reminders time par (exact alarm)", {
+            permRow(p, "On-time reminders (exact alarms)", {
                 try {
                     startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
                 } catch (_: Exception) {
                 }
             }) { getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
         }
-        val hint = text(
-            "Accessibility ya Notification access grey ho / 'Restricted setting' aaye: neeche button dabaiye, " +
-                "upar right ke 3 dots mein 'Allow restricted settings', phir dobara on kariye.", 12.5f, Theme.muted
-        )
+        val hint = text("If Accessibility or Notification access is greyed out or says “Restricted setting”: tap below, open the ⋮ menu, choose “Allow restricted settings”, then turn it on again.", 12.5f, Theme.muted)
         hint.setPadding(0, dp(10), 0, dp(6))
         p.addView(hint)
-        p.addView(button("App info kholo") {
+        p.addView(button("Open app info") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         })
 
-        // self test
-        val j = section(col, "Diagnostics: jaanch (sab theek chal raha hai?)")
-        meterTv = text("Mic: Start dabaiye, phir boliye", 14f, Theme.cyan, true)
+        val j = section(col, "Diagnostics")
+        meterTv = text("Microphone: tap Start, then speak", 14f, Theme.cyan, true)
         heardTv = text("", 13f, Theme.muted)
         j.addView(meterTv)
         j.addView(heardTv)
         testTv = text("", 13f, Theme.ink)
         testTv.setPadding(0, dp(8), 0, dp(8))
-        j.addView(button("Gemini se judne ka test") { geminiTest() }, lp(top = 6))
-        j.addView(button("Screen padhne ka test") {
+        j.addView(button("Test Gemini connection") { geminiTest() }, lp(top = 6))
+        j.addView(button("Test screen reading") {
             val pc = PhoneControl.instance
-            testTv.text = if (pc == null) "Accessibility on nahi hai." else {
+            testTv.text = if (pc == null) "Accessibility is not on." else {
                 val r = pc.readScreen()
-                "Screen padh li: ${r.lines().size - 1} cheezein mili. Pehli: " + r.lines().drop(1).take(3).joinToString(" | ")
+                "Screen read: ${r.lines().size - 1} elements found. First: " + r.lines().drop(1).take(3).joinToString(" | ")
             }
         }, lp(top = 6))
-        j.addView(button("Contacts aur WhatsApp test") {
+        j.addView(button("Test contacts & WhatsApp") {
             val c = try { PhoneData(this).contactCount().toString() } catch (e: Exception) { e.message ?: "error" }
             val w = WhatsHub.all().size
-            testTv.text = "Contacts mile: $c. WhatsApp chats (notification se): $w. Notification access: ${if (NotifListener.connected) "on" else "OFF"}."
+            testTv.text = "Contacts found: $c. WhatsApp chats (from notifications): $w. Notification access: ${if (NotifListener.connected) "on" else "OFF"}."
         }, lp(top = 6))
-        j.addView(button("Kya hua tha (crash / accessibility history)") {
+        j.addView(button("What happened (crash / accessibility history)") {
             val h = Diag.read()
             testTv.setTextIsSelectable(true)
-            testTv.text = if (h.isBlank()) "Abhi tak koi record nahi." else h.takeLast(3500)
+            testTv.text = if (h.isBlank()) "No records yet." else h.takeLast(3500)
         }, lp(top = 6))
-        j.addView(button("Apps ki guide test") {
+        j.addView(button("Test app guides") {
             val pm = packageManager
             val guides = AppGuide.list(this).filter { it.name != "General" && it.name != "Blocked apps" }
             val mine = guides.filter { g -> g.pkgs.any { pk -> try { pm.getPackageInfo(pk, 0); true } catch (e: Exception) { false } } }
-            testTv.text = "Guide mein ${guides.size} apps. Aapke phone mein inme se ${mine.size}: " + mine.take(25).joinToString(", ") { it.name }
+            testTv.text = "Guide covers ${guides.size} apps. On your phone: ${mine.size} — " + mine.take(25).joinToString(", ") { it.name }
         }, lp(top = 6))
-        j.addView(button("Background mein chalne do (battery / autostart)") {
+        j.addView(button("Allow background running (battery / autostart)") {
             try {
                 startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                toast("Battery: 'Unrestricted / Allow background activity' chuniye. Auto-launch bhi on kariye.")
+                toast("Battery: choose “Unrestricted”. Also turn on Auto-launch if shown.")
             } catch (_: Exception) {
             }
         }, lp(top = 6))
         j.addView(testTv)
 
-        // log
-        val l = section(col, "Log (kya hua)")
+        val l = section(col, "Log")
         logTv = text("", 11.5f, Theme.muted)
         logTv.typeface = Typeface.MONOSPACE
         logTv.setTextIsSelectable(true)
         l.addView(logTv)
 
-        // about
-        val ab = section(col, "About Nova")
-        ab.addView(text(
-            "Nova — aapki personal assistant. Bolkar ya likhkar kaam do, photo bhejo, " +
-                "screen dekh-dekh kar kaam pura karegi. Confirmation sirf delete/switch off jaise kaam par.",
-            12.5f, Theme.muted
-        ))
+        val ab = section(col, "About")
+        ab.addView(text("Nova — your personal assistant. Give her a task by voice or text, send a photo, and she completes it while looking at the screen. She asks for confirmation only for delete / switch-off type actions.", 12.5f, Theme.muted))
         ab.addView(text("Developer Aditya", 11f, Theme.muted), lp(top = 10))
-        val footer = text("Developer Aditya", 10.5f, Theme.muted)
-        footer.gravity = Gravity.CENTER_HORIZONTAL
-        col.addView(footer, lp(top = 18))
-        return scroll
+        frame.addView(setScroll)
+        pages.add(setScroll)
+
+        // bottom navigation
+        val navDivider = View(this)
+        navDivider.setBackgroundColor(Theme.line)
+        root.addView(navDivider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+        val nav = LinearLayout(this)
+        nav.setPadding(dp(12), dp(8), dp(12), dp(12))
+        nav.setBackgroundColor(Theme.card)
+        val labels = listOf("💬  Chat", "✦  Features", "🔗  Connectors", "⚙  Settings")
+        labels.forEachIndexed { idx, label ->
+            val b = button(label) { showPage(idx) }
+            b.textSize = 12f
+            b.minHeight = dp(48)
+            b.setPadding(dp(4), dp(6), dp(4), dp(6))
+            navBtns.add(b)
+            nav.addView(b, weighted(if (idx == 0) 0 else 6))
+        }
+        root.addView(nav)
+
+        pick("Nova")
+        showPage(0)
+        return root
     }
 
     private fun pick(p: String) {
         persona = p
         avatar.persona = p
         Now.persona = p
-        irisTab.background = box(if (p == "Nova") Theme.card2 else Color.TRANSPARENT, 10, if (p == "Nova") Theme.iris else Theme.line)
-        adamTab.background = box(if (p == "Adam") Theme.card2 else Color.TRANSPARENT, 10, if (p == "Adam") Theme.adam else Theme.line)
-        irisTab.setTextColor(if (p == "Nova") Theme.ink else Theme.muted)
-        adamTab.setTextColor(if (p == "Adam") Theme.ink else Theme.muted)
+        irisTab.background = box(if (p == "Nova") Theme.accent else Color.TRANSPARENT, 11)
+        adamTab.background = box(if (p == "Adam") Theme.accent else Color.TRANSPARENT, 11)
+        irisTab.setTextColor(if (p == "Nova") Color.WHITE else Theme.muted)
+        adamTab.setTextColor(if (p == "Adam") Color.WHITE else Theme.muted)
         if (::nameTv.isInitialized) nameTv.text = p
     }
 
     private fun addBubble(l: EventLog.Line, scrollDown: Boolean = true) {
+        if (::emptyState.isInitialized) emptyState.visibility = View.GONE
         if (l.role != "me" && l.role != "sys") {
             val who = if (l.role == "adam") "Adam" else "Nova"
             if (Now.persona != who) avatar.persona = who
         }
+        val wrap = LinearLayout(this)
+        wrap.orientation = LinearLayout.VERTICAL
         val t = text(
-            l.text, if (l.role == "sys") 12f else 14.5f,
+            l.text, if (l.role == "sys") 12f else 15f,
             when (l.role) { "sys" -> Theme.muted; "me" -> Color.WHITE; else -> Theme.ink }
         )
         t.setPadding(dp(14), dp(10), dp(14), dp(10))
-        t.setLineSpacing(0f, 1.2f)
+        t.setLineSpacing(0f, 1.25f)
         t.maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
         t.background = when (l.role) {
             "me" -> box(Theme.accent, 18)
             "sys" -> null
-            else -> box(Theme.card2, 18, withAlpha(if (l.role == "adam") Theme.adam else Theme.iris, 90))
+            else -> box(Theme.card, 18, Theme.line)
+        }
+        wrap.addView(t)
+        if (l.role != "sys" && l.time > 0) {
+            val time = text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(l.time)), 10.5f, Theme.muted)
+            time.setPadding(dp(6), dp(3), dp(6), 0)
+            time.gravity = if (l.role == "me") Gravity.END else Gravity.START
+            wrap.addView(time)
         }
         val p = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        p.topMargin = dp(6)
+        p.topMargin = dp(8)
         p.gravity = when (l.role) {
             "me" -> Gravity.END
             "sys" -> Gravity.CENTER_HORIZONTAL
             else -> Gravity.START
         }
-        chatBox.addView(t, p)
+        chatBox.addView(wrap, p)
         while (chatBox.childCount > 40) chatBox.removeViewAt(0)
+        if (scrollDown) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun withAlpha(c: Int, a: Int) = android.graphics.Color.argb(a, android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c))
@@ -666,7 +815,7 @@ class MainActivity : Activity() {
         st.minWidth = dp(40)
         row.addView(st)
         row.addView(text(name, 14f, Theme.ink), weighted())
-        row.addView(button("Kholo") { fix() })
+        row.addView(button("Open") { fix() })
         parent.addView(row)
         permRows.add(st to ok)
     }
@@ -709,7 +858,7 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStart() {
-        startBtn.text = if (AssistantService.running) "Stop (sunna band karo)" else "Start (hamesha suno)"
+        startBtn.text = if (AssistantService.running) "Stop" else "Start"
     }
 
     private fun str(k: String) = (fields[k] as? EditText)?.text?.toString().orEmpty()
@@ -747,20 +896,20 @@ class MainActivity : Activity() {
         prefs.busyMsg = str("busyMsg")
         prefs.briefTime = str("brief")
         Reminders.scheduleBrief(this)
-        if (show) toast(if (wakeChanged && AssistantService.running) "Save ho gaya. Wake word ke liye Stop karke Start kariye." else "Save ho gaya")
+        if (show) toast(if (wakeChanged && AssistantService.running) "Saved. Tap Stop, then Start to apply the wake word change." else "Saved")
     }
 
     private fun savePin() {
         val pin = str("pin").trim()
         if (pin.isNotEmpty()) {
             if (pin.length !in 4..16 || !pin.all { it.isDigit() }) {
-                toast("PIN 4 se 16 number ka hona chahiye")
+                toast("PIN must be 4 to 16 digits")
                 return
             }
             try {
                 Vault.savePin(this, pin)
             } catch (e: Exception) {
-                toast("PIN save nahi hua: ${e.message}")
+                toast("PIN could not be saved: ${e.message}")
                 return
             }
             (fields["pin"] as? EditText)?.setText("")
@@ -771,26 +920,33 @@ class MainActivity : Activity() {
         if (want && (!Vault.hasPin(this) || code.length < 3)) {
             prefs.pinUnlock = false
             (fields["pinOn"] as? CheckBox)?.isChecked = false
-            toast("PIN aur kam se kam 3 akshar ka code word dono chahiye")
+            toast("You need both a PIN and a code word of at least 3 letters")
             return
         }
         prefs.pinUnlock = want
-        toast(if (want) "PIN unlock on. Boliye: 'Nova, unlock karo, $code'" else "Save ho gaya (PIN unlock band)")
+        toast(if (want) "PIN unlock is on. Say: 'Nova, unlock karo, $code'" else "Saved (PIN unlock off)")
     }
 
     private fun adbHelp() {
-        val msg = "Kuch phones battery bachane ke liye Accessibility apne aap band kar dete hain. " +
-            "Ek baar ye permission de do, phir Nova use khud wapas on kar degi.\n\n" +
-            "Computer se (USB debugging on karke):\n${A11y.ADB}\n\n" +
-            "Bina computer: Developer options mein Wireless debugging on kariye, phir LADB ya Shizuku jaisa app use karke yahi command chalaiye.\n\n" +
-            "Command copy ho gayi hai."
+        val msg = "Some phones turn Accessibility off to save battery. " +
+            "Grant this permission once and Nova will turn it back on herself.
+
+" +
+            "From a computer (with USB debugging on):
+${A11y.ADB}
+
+" +
+            "Without a computer: turn on Wireless debugging in Developer options, then run the same command with an app like LADB or Shizuku.
+
+" +
+            "The command has been copied."
         try {
             val cm = getSystemService(android.content.ClipboardManager::class.java)
             cm.setPrimaryClip(android.content.ClipData.newPlainText("adb", A11y.ADB))
         } catch (_: Exception) {
         }
         android.app.AlertDialog.Builder(this)
-            .setTitle("Accessibility khud on ho")
+            .setTitle("Keep Accessibility on")
             .setMessage(msg)
             .setPositiveButton("OK", null)
             .show()
@@ -805,15 +961,15 @@ class MainActivity : Activity() {
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
         texts.addView(text(name, 14.5f, Theme.ink, true))
-        texts.addView(text(what + if (installed) " · app installed" else " · web khulega", 12f, Theme.muted))
+        texts.addView(text(what + if (installed) " · App installed" else " · Opens on the web", 12f, Theme.muted))
         row.addView(texts, weighted())
-        row.addView(button("Kholo") {
+        row.addView(button("Open") {
             val launch = packageManager.getLaunchIntentForPackage(pkg)
             try {
                 if (launch != null) startActivity(launch)
                 else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             } catch (_: Exception) {
-                toast("$name khul nahi paya")
+                toast("Could not open $name")
             }
         })
         parent.addView(row)
@@ -824,7 +980,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(i, 4200)
         } catch (_: Exception) {
-            toast("Photo chunne wala app nahi mila")
+            toast("No photo picker app found")
         }
     }
 
@@ -843,7 +999,7 @@ class MainActivity : Activity() {
                 while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1280) sample *= 2
                 val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                 val bmp = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
-                    ?: throw Exception("photo nahi khuli")
+                    ?: throw Exception("photo could not be opened")
                 val out = ByteArrayOutputStream()
                 bmp.compress(Bitmap.CompressFormat.JPEG, 82, out)
                 val jpeg = out.toByteArray()
@@ -851,10 +1007,10 @@ class MainActivity : Activity() {
                     pendingPhoto = jpeg
                     attachImg.setImageBitmap(bmp)
                     attachRow.visibility = View.VISIBLE
-                    toast("Photo lag gayi, ab Bhejo dabao")
+                    toast("Photo attached — tap send")
                 }
             } catch (e: Exception) {
-                ui.post { toast("Photo nahi lagi: ${e.message}") }
+                ui.post { toast("Photo could not be attached: ${e.message}") }
             }
         }.start()
     }
@@ -867,7 +1023,7 @@ class MainActivity : Activity() {
         try {
             startActivityForResult(i, 4100)
         } catch (e: Exception) {
-            toast("File chunne wala app nahi mila")
+            toast("No file picker app found")
         }
     }
 
@@ -883,18 +1039,18 @@ class MainActivity : Activity() {
         if (requestCode != 4100) return
         val ok = Avatar.save(this, persona, pickKind, uri)
         avatar.load()
-        toast(if (ok) "Avatar set ho gaya" else "File copy nahi hui")
+        toast(if (ok) "Avatar updated" else "File could not be copied")
     }
 
     private fun ready(): Boolean {
         save(false)
         if (prefs.apiKey.isBlank()) {
-            toast("Pehle Setup mein Gemini API key daaliye")
+            toast("Enter your Gemini API key in Settings first")
             return false
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(basePerms().toTypedArray(), 1)
-            toast("Mic ki permission dijiye")
+            toast("Please allow microphone permission")
             return false
         }
         return true
@@ -932,7 +1088,7 @@ class MainActivity : Activity() {
                 f.writeBytes(photo)
                 AssistantService.typePhoto(this, persona, t, f.absolutePath)
             } catch (e: Exception) {
-                toast("Photo bhejna fail: ${e.message}")
+                toast("Photo could not be sent: ${e.message}")
             }
         } else {
             AssistantService.type(this, persona, t)

@@ -238,7 +238,7 @@ class AssistantService : Service() {
         running = false
         instance = null
         Now.state = Now.State.SLEEP
-        EventLog.setStatus("Band hai")
+        EventLog.setStatus("Off")
         super.onDestroy()
     }
 
@@ -247,7 +247,7 @@ class AssistantService : Service() {
     private fun notif(text: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova sun rahi hai", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova is listening", NotificationManager.IMPORTANCE_LOW))
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(
@@ -263,13 +263,13 @@ class AssistantService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Nova se baat", iris).build())
-            .addAction(Notification.Action.Builder(null, "Band karo", stop).build())
+            .addAction(Notification.Action.Builder(null, "Talk to Nova", iris).build())
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .build()
     }
 
     private fun startFg(): Boolean = try {
-        val n = notif("'Nova' ya 'Adam' boliye")
+        val n = notif("Say 'Nova' or 'Adam'")
         if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(NOTIF_ID, n)
         true
@@ -290,7 +290,7 @@ class AssistantService : Service() {
 
     private fun idleStatus() {
         Now.state = Now.State.WAKE
-        status("'Nova' ya 'Adam' boliye")
+        status("Say 'Nova' or 'Adam'")
     }
 
     // ---------------------------------------------------------------- microphone
@@ -299,7 +299,7 @@ class AssistantService : Service() {
     private fun startMic() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             EventLog.add("Mic permission nahi hai")
-            status("Mic permission chahiye")
+            status("Microphone permission needed")
             return
         }
         val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
@@ -366,7 +366,7 @@ class AssistantService : Service() {
         try {
             rec.startRecording()
             if (wake == null) {
-                status("Wake word load ho raha hai...")
+                status("Loading wake word…")
                 val w = WakeWord(this, prefs.easyWake)
                 val ok = try { w.load() } catch (e: Exception) {
                     EventLog.add("Wake word error: ${e.message}")
@@ -387,7 +387,7 @@ class AssistantService : Service() {
                 if (++tick % 10 == 0 && inPhoneCall()) {
                     if (live != null) main.post { endSession("phone call") }
                     try { rec.stop() } catch (_: Exception) {}
-                    status("Call chal rahi hai, Nova chup hai")
+                    status("On a call — Nova is quiet")
                     while (micOn && inPhoneCall()) SystemClock.sleep(1000)
                     if (!micOn) break
                     rec.startRecording()
@@ -412,7 +412,7 @@ class AssistantService : Service() {
                         // 8 seconds of pure digital silence: the phone has cut the mic for Nova
                         EventLog.add("Mic se bilkul awaaz nahi aa rahi. Phone ne Nova ka mic band kiya hai (ya koi aur app mic le raha hai).")
                         Diag.note("Mic silent mila")
-                        status("Mic band mila. App kholiye ya notification par tap kariye.")
+                        status("Microphone is blocked. Open the app or tap the notification.")
                         Reminders.startPrompt(this, "Phone ne Nova ka mic band kar diya hai. Nova app kholiye ya yahan tap kariye.")
                     }
                 }
@@ -556,7 +556,7 @@ class AssistantService : Service() {
             orb.color(if (p == "Adam") Theme.adam else Theme.iris)
             if (prefs.lockScreen && !ringing && LockActivity.locked(this)) LockActivity.show(this, false)
             orb.state(Orb.State.CONNECTING)
-            status(if (p == "Adam") "Adam jud raha hai..." else "Nova jud rahi hai...")
+            status(if (p == "Adam") "Adam is connecting…" else "Nova is connecting…")
         }
         main.removeCallbacks(watchdog)
         main.postDelayed(watchdog, 1000)
@@ -596,7 +596,7 @@ class AssistantService : Service() {
         heard.add(SystemClock.elapsedRealtime() to t)
         lastActivity = SystemClock.elapsedRealtime()
         if (jpeg == null || jpeg.isEmpty()) {
-            EventLog.say("sys", "Photo padh nahi payi, dobara bhejo.")
+            EventLog.say("sys", "Could not read that photo — please send it again.")
             return
         }
         main.post { trigger(p, null, "[User ne photo bheji hai] $t", false, jpeg) }
@@ -676,7 +676,7 @@ class AssistantService : Service() {
             Now.state = Now.State.LISTENING
             orb.state(Orb.State.LISTENING)
             EventLog.add("Gemini juda: $model")
-            status(if (persona == "Adam") "Adam sun raha hai..." else "Nova sun rahi hai...")
+            status(if (persona == "Adam") "Adam is listening…" else "Nova is listening…")
         }
 
         override fun onSwitched(model: String) {
@@ -751,13 +751,13 @@ class AssistantService : Service() {
         override fun onClosed(reason: String, error: Boolean) {
             if (error) {
                 EventLog.add("Connection band: $reason")
-                EventLog.say("sys", "Connection band: $reason")
+                EventLog.say("sys", "Connection closed: $reason")
                 val r = reason.lowercase()
                 val why = when {
-                    listOf("unable to resolve", "failed to connect", "timeout", "timed out", "network", "unreachable", "connection reset", "-1)").any { r.contains(it) } -> "Internet nahi chal raha."
-                    listOf("api key", "api_key", "permission", "unauthenticated", "(401)", "(403)").any { r.contains(it) } -> "Gemini API key mein dikkat hai, app mein key check kariye."
-                    listOf("quota", "exhausted", "rate", "limit", "(429)").any { r.contains(it) } -> "Gemini ki aaj ki limit khatam ho gayi hai, backup key daaliye."
-                    else -> "Gemini se jud nahi paayi. App ke Log mein wajah likhi hai."
+                    listOf("unable to resolve", "failed to connect", "timeout", "timed out", "network", "unreachable", "connection reset", "-1)").any { r.contains(it) } -> "No internet connection."
+                    listOf("api key", "api_key", "permission", "unauthenticated", "(401)", "(403)").any { r.contains(it) } -> "There is a problem with the Gemini API key — check it in Settings."
+                    listOf("quota", "exhausted", "rate", "limit", "(429)").any { r.contains(it) } -> "Today's Gemini limit is used up — add a backup key in Settings."
+                    else -> "Could not connect to Gemini. The reason is in Settings → Log."
                 }
                 sayLocal(why)
             }
@@ -911,6 +911,6 @@ class AssistantService : Service() {
         }
         wakeLock = null
         Now.state = Now.State.SLEEP
-        EventLog.setStatus("Band hai")
+        EventLog.setStatus("Off")
     }
 }
