@@ -102,7 +102,8 @@ class ToolRunner(private val ctx: Context, private val host: Host) {
             connectors.joinToString("\n") { (n, pkg, _) -> "- $n: " + if (installed(pkg)) "app installed hai" else "app nahi hai, web khulega" }
 
     private fun openConnector(name: String): String {
-        val c = if (name.isBlank()) null else connectors.firstOrNull { it.first.equals(name, true) || it.first.lowercase().contains(name.lowercase()) }
+        if (name.isBlank()) return "Aisa connector nahi hai: $name. list_connectors se dekho."
+        val c = connectors.firstOrNull { it.first.equals(name, true) || it.first.lowercase().contains(name.lowercase()) }
             ?: return "Aisa connector nahi hai: $name. list_connectors se dekho."
         val launchIntent = ctx.packageManager.getLaunchIntentForPackage(c.second)
         return if (launchIntent != null) {
