@@ -5,6 +5,15 @@ import android.content.Context
 class Prefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("iris", Context.MODE_PRIVATE)
 
+    init {
+        // Nova rule: turant karo, confirmation sirf delete/switch off par.
+        // One-time migration so old installs saved as "smart" also switch; user can change it back in settings.
+        if (!p.getBoolean("nova_confirm_migrated", false)) {
+            p.edit().putBoolean("nova_confirm_migrated", true)
+                .putString("confirm_mode", "never").apply()
+        }
+    }
+
     var apiKey: String
         get() = p.getString("api_key", "") ?: ""
         set(v) = p.edit().putString("api_key", v.trim()).apply()
@@ -76,9 +85,9 @@ class Prefs(ctx: Context) {
         get() = p.getString("brief_time", "") ?: ""
         set(v) = p.edit().putString("brief_time", v.trim()).apply()
 
-    /** never = only delete/edit ask, smart = ask only when Iris wrote the message herself, always = ask every time */
+    /** never = only delete/edit ask, smart = ask only when Nova wrote the message herself, always = ask every time */
     var confirmMode: String
-        get() = p.getString("confirm_mode", "smart") ?: "smart"
+        get() = p.getString("confirm_mode", "never") ?: "never"
         set(v) = p.edit().putString("confirm_mode", v).apply()
 
     /** Mic boost: 1 normal, 2 high, 3 very high */
@@ -90,7 +99,7 @@ class Prefs(ctx: Context) {
         get() = p.getBoolean("noise_suppress", false)
         set(v) = p.edit().putBoolean("noise_suppress", v).apply()
 
-    /** The user pressed Start (and not Stop): Iris should be listening. */
+    /** The user pressed Start (and not Stop): Nova should be listening. */
     var wantOn: Boolean
         get() = p.getBoolean("want_on", false)
         set(v) = p.edit().putBoolean("want_on", v).apply()
@@ -113,6 +122,31 @@ class Prefs(ctx: Context) {
     var codeWord: String
         get() = p.getString("code_word", "") ?: ""
         set(v) = p.edit().putString("code_word", v.trim().lowercase()).apply()
+
+    /** Screen Reading Always On: verify the screen before/after actions during a task. */
+    var screenAlwaysOn: Boolean
+        get() = p.getBoolean("screen_always_on", true)
+        set(v) = p.edit().putBoolean("screen_always_on", v).apply()
+
+    /** Automation: surface urgent notifications first, summarise the rest. */
+    var notifTriage: Boolean
+        get() = p.getBoolean("notif_triage", true)
+        set(v) = p.edit().putBoolean("notif_triage", v).apply()
+
+    /** Automation: remind about missed calls / unanswered important messages. */
+    var followUp: Boolean
+        get() = p.getBoolean("follow_up", true)
+        set(v) = p.edit().putBoolean("follow_up", v).apply()
+
+    /** Automation: suggest/enable battery saver when battery is low. */
+    var batterySaverAuto: Boolean
+        get() = p.getBoolean("battery_saver_auto", true)
+        set(v) = p.edit().putBoolean("battery_saver_auto", v).apply()
+
+    /** Automation: meeting/driving modes (DND + busy reply) when the user asks or a routine runs. */
+    var meetingDrivingAuto: Boolean
+        get() = p.getBoolean("meeting_driving_auto", true)
+        set(v) = p.edit().putBoolean("meeting_driving_auto", v).apply()
 
     var lockScreen: Boolean
         get() = p.getBoolean("lock_screen", true)

@@ -101,7 +101,7 @@ object Reminders {
         setAlarm(ctx, c.timeInMillis, pi)
     }
 
-    /** "Iris band hai" notification; tapping it starts listening again (allowed from a notification tap). */
+    /** "Nova band hai" notification; tapping it starts listening again (allowed from a notification tap). */
     fun startPrompt(ctx: Context, text: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel("iris_remind") == null) {
@@ -113,7 +113,7 @@ object Reminders {
         )
         val n = android.app.Notification.Builder(ctx, "iris_remind")
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Iris abhi nahi sun rahi")
+            .setContentTitle("Nova abhi nahi sun rahi")
             .setContentText(text)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text))
             .setContentIntent(start)
@@ -163,7 +163,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 val id = intent.getIntExtra("id", 0)
                 val text = intent.getStringExtra("text").orEmpty()
                 Reminders.remove(ctx, id)
-                Reminders.notify(ctx, "Iris: yaad dilana", text)
+                Reminders.notify(ctx, "Nova: yaad dilana", text)
                 EventLog.add("Reminder: $text")
                 AssistantService.instance?.event(
                     "[EVENT: REMINDER] User ne ye yaad dilane ko kaha tha: \"$text\". Ab pyaar se, natural tareeke se yaad dilao.",
@@ -180,7 +180,7 @@ class ReminderReceiver : BroadcastReceiver() {
             }
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 Reminders.rescheduleAll(ctx)
-                if (Prefs(ctx).wantOn) Reminders.startPrompt(ctx, "Phone restart / app update ke baad Iris ruk gayi hai. Yahan tap kariye, Iris phir se sunne lagegi.")
+                if (Prefs(ctx).wantOn) Reminders.startPrompt(ctx, "Phone restart / app update ke baad Nova ruk gayi hai. Yahan tap kariye, Nova phir se sunne lagegi.")
             }
         }
     }

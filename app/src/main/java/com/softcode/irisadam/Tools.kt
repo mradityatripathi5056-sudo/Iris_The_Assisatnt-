@@ -40,7 +40,7 @@ object Tools {
         .put(f("open_app", "Open an installed app by name or nickname (insta, yt, hotstar...). The result includes an APP GUIDE: where that app's buttons, tabs and menus are.", mapOf("name" to s("app name")), listOf("name")))
         .put(f("app_guide", "How to use an app: where its buttons, tabs and menus are, plus direct links, for 140 common Indian apps. Call before working inside an app you have no guide for yet. app='general' gives general tips.",
             mapOf("app" to s("app name, e.g. Instagram, Swiggy, Settings, general")), listOf("app")))
-        .put(f("read_screen", "Read the screen as a numbered list of buttons, inputs and texts with their position. Not needed right after open_app, tap, type_text, scroll or press: those already return the new screen."))
+        .put(f("read_screen", "Read the screen as a numbered list of buttons, inputs and texts with their position. Screen Reading Always On: look before acting in an app and verify after; results already include the new screen after open_app, tap, type_text, scroll or press."))
         .put(f("look_at_screen", "Take a screenshot and look at it (photos, videos, games, or when read_screen is not enough)."))
         .put(f("tap", "Tap an element on screen.", mapOf("target" to s("element number from the latest screen list like '12' (best), or the exact visible text")), listOf("target")))
         .put(f("tap_point", "Tap a point seen in look_at_screen. x and y from 0 to 1000 (0,0 = top-left of the screen). Use only when tap by number or text is not possible.",
@@ -69,7 +69,7 @@ object Tools {
         .put(f("delete_contact", "Delete a contact. Ask the user to confirm first.", mapOf("name" to s("contact name"), "confirmed" to confirmed), listOf("name")))
         // calls
         .put(f("call_log", "Recent calls.", mapOf("kind" to p("STRING", "which calls", listOf("all", "missed", "incoming", "outgoing")), "limit" to i("how many, default 8"))))
-        .put(f("make_call", "Make a phone call. Ask the user to confirm first.", mapOf("to" to s("contact name or phone number"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
+        .put(f("make_call", "Make a phone call immediately when the user asks; do not ask for confirmation unless the person is unclear.", mapOf("to" to s("contact name or phone number"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
         .put(f("answer_call", "Answer the call that is ringing now."))
         .put(f("reject_call", "Decline the call that is ringing now."))
         // messages
@@ -79,7 +79,7 @@ object Tools {
         .put(f("whatsapp_reply", "Reply to someone who recently messaged on WhatsApp (works without opening WhatsApp).", mapOf("to" to s("chat name"), "message" to s("exact text"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to", "message")))
         .put(f("read_whatsapp", "Recent WhatsApp messages: one chat, or a list of chats with unread messages.", mapOf("chat" to s("optional chat or group name"))))
         .put(f("whatsapp_call", "WhatsApp voice call, or video call with video=true.", mapOf("to" to s("contact name or number"), "video" to b("true for video call"), "confirmed" to confirmed, "user_dictated" to dictated), listOf("to")))
-        .put(f("chat_mode", "Open a WhatsApp chat and follow it: new messages from that person come to you as events. auto=true means you chat with them yourself as Iris (the user's assistant) for some minutes without asking the user.",
+        .put(f("chat_mode", "Open a WhatsApp chat and follow it: new messages from that person come to you as events. auto=true means you chat with them yourself as Nova (the user's assistant) for some minutes without asking the user.",
             mapOf("contact" to s("contact or chat name, empty to stop"), "auto" to b("true = you reply on your own"), "minutes" to i("how long, 1-15, default 5")), listOf("contact")))
         .put(f("chat_send", "Send a message in the chat that chat_mode opened.", mapOf("message" to s("text"), "confirmed" to confirmed, "user_dictated" to b("true when the user told you what to say")), listOf("message")))
         .put(f("unlock_phone", "Unlock the phone (needed for screen tasks while it is locked). If the user has PIN unlock on, they must say their code word.",
@@ -119,6 +119,8 @@ object Tools {
         .put(f("open_link", "Open a web link.", mapOf("url" to s("https link")), listOf("url")))
         .put(f("youtube_search", "Search YouTube.", mapOf("query" to s("what to search")), listOf("query")))
         .put(f("device_status", "Current time, battery and the open app."))
+        .put(f("list_connectors", "List connectors Nova can open: Gmail, Google Calendar, Drive, GitHub, Spotify, WhatsApp, Telegram, Notion, Maps, and whether each app is installed. Real account sync needs the user's login/API key."))
+        .put(f("open_connector", "Open a connector app (or its official website if the app is missing): gmail, calendar, drive, github, spotify, whatsapp, telegram, notion, maps.", mapOf("name" to s("connector name")), listOf("name")))
         // conversation
         .put(f("keep_listening", "Keep the conversation open longer (chat, translator, long talk).", mapOf("minutes" to i("1-15")), listOf("minutes")))
         .put(f("end_conversation", "End the conversation after saying goodbye."))

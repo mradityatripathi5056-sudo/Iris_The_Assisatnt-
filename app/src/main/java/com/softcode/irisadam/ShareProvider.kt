@@ -11,7 +11,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileNotFoundException
 
-/** Lets WhatsApp and other apps read one picture Iris prepared for sending (read-only, cache folder only). */
+/** Lets WhatsApp and other apps read one picture Nova prepared for sending (read-only, cache folder only). */
 class ShareProvider : ContentProvider() {
 
     companion object {

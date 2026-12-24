@@ -11,7 +11,7 @@ import android.os.Parcelable
 
 /**
  * WhatsApp chats seen through notifications: recent messages per chat, and the
- * notification's own Reply button so Iris can answer without opening WhatsApp.
+ * notification's own Reply button so Nova can answer without opening WhatsApp.
  */
 object WhatsHub {
     data class Msg(val sender: String?, val text: String, val time: Long)

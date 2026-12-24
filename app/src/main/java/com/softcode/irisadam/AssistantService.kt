@@ -31,7 +31,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 
 /**
- * Always-on part of the app: listens for "Iris" / "Adam", talks with Gemini Live until the
+ * Always-on part of the app: listens for "Nova" / "Adam", talks with Gemini Live until the
  * conversation ends, announces calls, messages and reminders, then goes back to listening.
  */
 class AssistantService : Service() {
@@ -41,6 +41,8 @@ class AssistantService : Service() {
         const val ACTION_STOP = "com.softcode.irisadam.STOP"
         const val ACTION_TALK = "com.softcode.irisadam.TALK"
         const val ACTION_TYPE = "com.softcode.irisadam.TYPE"
+        const val ACTION_PHOTO = "com.softcode.irisadam.PHOTO"
+        const val EXTRA_IMAGE_PATH = "image_path"
         const val EXTRA_PERSONA = "persona"
         const val EXTRA_TEXT = "text"
         private const val CHANNEL = "iris_listen"
@@ -69,6 +71,15 @@ class AssistantService : Service() {
                     .putExtra(EXTRA_PERSONA, persona).putExtra(EXTRA_TEXT, text)
             )
         }
+
+        /** Photo attached in chat: [imagePath] is a JPEG in the app cache, deleted after reading. */
+        fun typePhoto(ctx: Context, persona: String, text: String, imagePath: String) {
+            ctx.startForegroundService(
+                Intent(ctx, AssistantService::class.java).setAction(ACTION_PHOTO)
+                    .putExtra(EXTRA_PERSONA, persona).putExtra(EXTRA_TEXT, text)
+                    .putExtra(EXTRA_IMAGE_PATH, imagePath)
+            )
+        }
     }
 
     private enum class Mode { WAKE, CONNECTING, LIVE }
@@ -80,7 +91,7 @@ class AssistantService : Service() {
     @Volatile private var live: GeminiLive? = null
     @Volatile private var out: AudioOut? = null
     @Volatile private var tools: ToolRunner? = null
-    @Volatile private var persona = "Iris"
+    @Volatile private var persona = "Nova"
     @Volatile private var lastActivity = 0L
     @Volatile private var idleLimit = 30_000L
     @Volatile private var chatWith: String? = null
@@ -169,7 +180,7 @@ class AssistantService : Service() {
         orb = Orb(applicationContext) { main.post { sideButton() } }
         running = true
         instance = this
-        Diag.note("Iris service chalu")
+        Diag.note("Nova service chalu")
         main.postDelayed(a11yCheck, 15_000)
     }
 
@@ -179,7 +190,7 @@ class AssistantService : Service() {
             if (PhoneControl.instance != null) {
                 a11yWarned = false
             } else if (A11y.canSelfEnable(this@AssistantService)) {
-                Diag.note("Accessibility band mili, Iris ne khud wapas on ki")
+                Diag.note("Accessibility band mili, Nova ne khud wapas on ki")
                 EventLog.add("Accessibility band mili, wapas on kar di")
                 Thread { A11y.selfEnable(this@AssistantService) }.start()
             } else if (!a11yWarned) {
@@ -209,15 +220,20 @@ class AssistantService : Service() {
         if (!micOn) startMic()
         Reminders.clearStartPrompt(this)
         when (intent?.action) {
-            ACTION_TALK -> trigger(intent.getStringExtra(EXTRA_PERSONA) ?: "Iris", null, null, false)
-            ACTION_TYPE -> typed(intent.getStringExtra(EXTRA_PERSONA) ?: "Iris", intent.getStringExtra(EXTRA_TEXT).orEmpty())
+            ACTION_TALK -> trigger(intent.getStringExtra(EXTRA_PERSONA) ?: "Nova", null, null, false)
+            ACTION_TYPE -> typed(intent.getStringExtra(EXTRA_PERSONA) ?: "Nova", intent.getStringExtra(EXTRA_TEXT).orEmpty())
+            ACTION_PHOTO -> typedPhoto(
+                intent.getStringExtra(EXTRA_PERSONA) ?: "Nova",
+                intent.getStringExtra(EXTRA_TEXT).orEmpty(),
+                intent.getStringExtra(EXTRA_IMAGE_PATH).orEmpty()
+            )
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
         main.removeCallbacks(a11yCheck)
-        Diag.note("Iris service band")
+        Diag.note("Nova service band")
         shutdown()
         running = false
         instance = null
@@ -231,36 +247,36 @@ class AssistantService : Service() {
     private fun notif(text: String): Notification {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Iris sun rahi hai", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova sun rahi hai", NotificationManager.IMPORTANCE_LOW))
         }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(
             this, 1, Intent(this, AssistantService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
         )
         val iris = PendingIntent.getService(
-            this, 2, Intent(this, AssistantService::class.java).setAction(ACTION_TALK).putExtra(EXTRA_PERSONA, "Iris"),
+            this, 2, Intent(this, AssistantService::class.java).setAction(ACTION_TALK).putExtra(EXTRA_PERSONA, "Nova"),
             PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Iris & Adam")
+            .setContentTitle("Nova & Adam")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Iris se baat", iris).build())
+            .addAction(Notification.Action.Builder(null, "Nova se baat", iris).build())
             .addAction(Notification.Action.Builder(null, "Band karo", stop).build())
             .build()
     }
 
     private fun startFg(): Boolean = try {
-        val n = notif("'Iris' ya 'Adam' boliye")
+        val n = notif("'Nova' ya 'Adam' boliye")
         if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(NOTIF_ID, n)
         true
     } catch (e: Exception) {
         EventLog.add("Service start nahi hua: ${e.message}. App kholke Start dabaiye.")
         Diag.note("Service start nahi hua: ${e.message}")
-        Reminders.startPrompt(this, "Phone ne Iris ko band kar diya tha. Yahan tap kariye, Iris phir se sunne lagegi.")
+        Reminders.startPrompt(this, "Phone ne Nova ko band kar diya tha. Yahan tap kariye, Nova phir se sunne lagegi.")
         false
     }
 
@@ -274,7 +290,7 @@ class AssistantService : Service() {
 
     private fun idleStatus() {
         Now.state = Now.State.WAKE
-        status("'Iris' ya 'Adam' boliye")
+        status("'Nova' ya 'Adam' boliye")
     }
 
     // ---------------------------------------------------------------- microphone
@@ -358,9 +374,9 @@ class AssistantService : Service() {
                 }
                 if (ok) {
                     wake = w
-                    EventLog.add("Taiyaar. 'Iris' ya 'Adam' boliye.")
+                    EventLog.add("Taiyaar. 'Nova' ya 'Adam' boliye.")
                 } else {
-                    EventLog.add("Wake word nahi chala. App se 'Iris se baat' button use kariye.")
+                    EventLog.add("Wake word nahi chala. App se 'Nova se baat' button use kariye.")
                 }
                 if (mode == Mode.WAKE) idleStatus()
             }
@@ -371,7 +387,7 @@ class AssistantService : Service() {
                 if (++tick % 10 == 0 && inPhoneCall()) {
                     if (live != null) main.post { endSession("phone call") }
                     try { rec.stop() } catch (_: Exception) {}
-                    status("Call chal rahi hai, Iris chup hai")
+                    status("Call chal rahi hai, Nova chup hai")
                     while (micOn && inPhoneCall()) SystemClock.sleep(1000)
                     if (!micOn) break
                     rec.startRecording()
@@ -393,11 +409,11 @@ class AssistantService : Service() {
                     }
                     silentReads = if (peak < 3) silentReads + 1 else 0
                     if (silentReads == 80) {
-                        // 8 seconds of pure digital silence: the phone has cut the mic for Iris
-                        EventLog.add("Mic se bilkul awaaz nahi aa rahi. Phone ne Iris ka mic band kiya hai (ya koi aur app mic le raha hai).")
+                        // 8 seconds of pure digital silence: the phone has cut the mic for Nova
+                        EventLog.add("Mic se bilkul awaaz nahi aa rahi. Phone ne Nova ka mic band kiya hai (ya koi aur app mic le raha hai).")
                         Diag.note("Mic silent mila")
                         status("Mic band mila. App kholiye ya notification par tap kariye.")
-                        Reminders.startPrompt(this, "Phone ne Iris ka mic band kar diya hai. Iris app kholiye ya yahan tap kariye.")
+                        Reminders.startPrompt(this, "Phone ne Nova ka mic band kar diya hai. Nova app kholiye ya yahan tap kariye.")
                     }
                 }
                 Now.mic = agc.process(buf, n)
@@ -497,9 +513,10 @@ class AssistantService : Service() {
     }
 
     /** Starts a conversation. eventText is sent as the first message (typed command or phone event). */
-    private fun trigger(p: String, pre: ByteArray?, eventText: String?, ringing: Boolean) {
+    private fun trigger(p: String, pre: ByteArray?, eventText: String?, ringing: Boolean, image: ByteArray? = null) {
         synchronized(lock) {
             if (live != null) {
+                if (image != null) live?.sendImage(image)
                 if (eventText != null) live?.sendText(eventText)
                 return
             }
@@ -531,13 +548,15 @@ class AssistantService : Service() {
             )
             live = g
             if (pre != null && pre.isNotEmpty()) g.sendAudio(pre, pre.size)
+            // GeminiLive queues sends until setup completes, so the photo can go before connect()
+            if (image != null) g.sendImage(image)
             if (eventText != null) g.sendText(eventText)
             g.connect()
             orb.show(if (p == "Adam") Theme.adam else Theme.iris)
             orb.color(if (p == "Adam") Theme.adam else Theme.iris)
             if (prefs.lockScreen && !ringing && LockActivity.locked(this)) LockActivity.show(this, false)
             orb.state(Orb.State.CONNECTING)
-            status(if (p == "Adam") "Adam jud raha hai..." else "Iris jud rahi hai...")
+            status(if (p == "Adam") "Adam jud raha hai..." else "Nova jud rahi hai...")
         }
         main.removeCallbacks(watchdog)
         main.postDelayed(watchdog, 1000)
@@ -564,6 +583,25 @@ class AssistantService : Service() {
         main.post { trigger(p, null, "[User ne type kiya] $t", false) }
     }
 
+    /** Photo attached from the chat composer, with an optional typed question. */
+    fun typedPhoto(p: String, text: String, imagePath: String) {
+        val t = text.trim().ifBlank { "Is photo ko dekho aur batao isme kya hai." }
+        val jpeg = try {
+            val f = java.io.File(imagePath)
+            val b = if (f.exists()) f.readBytes() else null
+            f.delete()
+            b
+        } catch (_: Exception) { null }
+        EventLog.say("me", "[Photo] $t")
+        heard.add(SystemClock.elapsedRealtime() to t)
+        lastActivity = SystemClock.elapsedRealtime()
+        if (jpeg == null || jpeg.isEmpty()) {
+            EventLog.say("sys", "Photo padh nahi payi, dobara bhejo.")
+            return
+        }
+        main.post { trigger(p, null, "[User ne photo bheji hai] $t", false, jpeg) }
+    }
+
     /** Phone events: reminders, brief, messages. */
     fun event(text: String, urgent: Boolean = false, ringing: Boolean = false) {
         main.post {
@@ -574,7 +612,7 @@ class AssistantService : Service() {
                 live?.sendText(text)
                 lastActivity = SystemClock.elapsedRealtime()
             } else {
-                trigger("Iris", null, text, ringing)
+                trigger("Nova", null, text, ringing)
             }
         }
     }
@@ -638,7 +676,7 @@ class AssistantService : Service() {
             Now.state = Now.State.LISTENING
             orb.state(Orb.State.LISTENING)
             EventLog.add("Gemini juda: $model")
-            status(if (persona == "Adam") "Adam sun raha hai..." else "Iris sun rahi hai...")
+            status(if (persona == "Adam") "Adam sun raha hai..." else "Nova sun rahi hai...")
         }
 
         override fun onSwitched(model: String) {

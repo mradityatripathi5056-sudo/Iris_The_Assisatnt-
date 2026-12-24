@@ -10,7 +10,7 @@ import java.io.FileOutputStream
 
 /**
  * Offline wake word with Vosk (Indian English model inside the APK).
- * Fires when "Iris" or "Adam" is heard anywhere in a sentence.
+ * Fires when "Nova" or "Adam" is heard anywhere in a sentence.
  */
 class WakeWord(private val ctx: Context, private val easy: Boolean) {
     private var model: Model? = null
@@ -56,7 +56,7 @@ class WakeWord(private val ctx: Context, private val easy: Boolean) {
         }
     }
 
-    /** Returns "Iris" or "Adam" when the name is heard, otherwise null. */
+    /** Returns "Nova" or "Adam" when the name is heard, otherwise null. */
     fun feed(buf: ByteArray, n: Int): String? {
         val r = rec ?: return null
         val final = r.acceptWaveForm(buf, n)
@@ -69,7 +69,7 @@ class WakeWord(private val ctx: Context, private val easy: Boolean) {
         lastHeard = text
         val words = text.split(' ', '\n').filter { it.isNotBlank() }
         val hit = when {
-            words.any { it in IRIS || (it.startsWith("iri") && it.length <= 6) } -> "Iris"
+            words.any { it in NOVA || it in IRIS || (it.startsWith("iri") && it.length <= 6) } -> "Nova"
             words.any { it in ADAM || it.startsWith("adam") } -> "Adam"
             else -> null
         }
@@ -99,8 +99,9 @@ class WakeWord(private val ctx: Context, private val easy: Boolean) {
     }
 
     companion object {
+        private val NOVA = setOf("nova", "novas", "nowa", "no va")
         private val IRIS = setOf("iris", "irish", "irises", "ires", "iras", "ireas", "eris", "aris", "iriss", "irus")
         private val ADAM = setOf("adam", "adams", "aadam", "adem", "adom", "adum", "edam")
-        private const val GRAMMAR = "[\"iris\", \"irish\", \"adam\", \"adams\", \"[unk]\"]"
+        private const val GRAMMAR = "[\"nova\", \"novas\", \"iris\", \"irish\", \"adam\", \"adams\", \"[unk]\"]"
     }
 }

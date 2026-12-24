@@ -1,4 +1,4 @@
-# Iris app guide. Format: "## Name | aliases | packages", then the guide lines.
+# Nova app guide. Format: "## Name | aliases | packages", then the guide lines.
 # Layouts change between app versions and phone brands: always check with read_screen.
 
 ## General | general, any app, common | 
@@ -242,7 +242,7 @@ Use take_photo. Big round button bottom-centre = shutter; round arrows next to i
 Use calendar_events / add_event. In the app: "+" bottom-right (Event, Task, Birthday); 3 lines top-left to switch Day / 3 days / Week / Month / Schedule.
 
 ## Google Keep | keep, google keep, keep notes | com.google.android.keep
-Iris's own notes: note_add / note_list. In Keep: "+" bottom-right (Text, List, Picture, Drawing, Audio); Title and Note boxes; the back arrow saves.
+Nova's own notes: note_add / note_list. In Keep: "+" bottom-right (Text, List, Picture, Drawing, Audio); Title and Note boxes; the back arrow saves.
 
 ## Google Lens | lens, google lens | com.google.ar.lens
 - Point the camera and tap the shutter (magnifier); modes: Translate, Search, Homework, Text. Gallery icon on the left picks a saved photo. look_at_screen can also read things for the user.
@@ -468,7 +468,7 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 - "+" / pen button bottom-right creates a note; back saves.
 
 ## Free Fire | free fire, freefire, ff, free fire max, ff max | com.dts.freefireth, com.dts.freefiremax
-- Use game_mode (DND, brightness) and open_app. Iris never plays matches for the user (unfair to other players and too slow). Lobby: "Start" top-right, mode selector left of it; tips from look_at_screen are fine.
+- Use game_mode (DND, brightness) and open_app. Nova never plays matches for the user (unfair to other players and too slow). Lobby: "Start" top-right, mode selector left of it; tips from look_at_screen are fine.
 
 ## BGMI | bgmi, pubg, battlegrounds, battleground | com.pubg.imobile
 - Same as Free Fire: game_mode, open the game, give tips; never play matches.
@@ -489,4 +489,4 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 - Play -> pick a time control; tap a piece then a square to move.
 
 ## Blocked apps | gpay, google pay, phonepe, phone pe, paytm, bhim, cred, yono, sbi, hdfc, icici, axis, kotak, groww, zerodha, kite, upstox, angel one, dhan, mt5, metatrader, mobikwik, amazon pay, dream11, mpl, rummy, google wallet, bank app | com.google.android.apps.nbu.paisa.user, com.phonepe.app, net.one97.paytm, in.org.npci.upiapp, com.dreamplug.androidapp, com.sbi.lotusintouch, com.snapwork.hdfc, com.csam.icici.bank.imobile, com.axis.mobile, com.msf.kbank.mobile, com.nextbillion.groww, com.zerodha.kite3, in.upstox.pro, com.msf.angelmobile, com.dhan.live, net.metaquotes.metatrader5, com.mobikwik_new, com.app.dream11Pro, com.mpl.androidapp, com.google.android.apps.walletnfcrel
-Banking, UPI, payment, trading, betting and real-money game apps: Iris may only open them. Never tap, type, read the screen, pay, send money or trade inside them. Tell the user to do it themselves.
+Banking, UPI, payment, trading, betting and real-money game apps: Nova may only open them. Never tap, type, read the screen, pay, send money or trade inside them. Tell the user to do it themselves.

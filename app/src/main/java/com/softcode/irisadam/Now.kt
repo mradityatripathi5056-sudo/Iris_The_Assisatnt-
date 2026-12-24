@@ -5,7 +5,7 @@ object Now {
     enum class State { SLEEP, WAKE, CONNECTING, LISTENING, SPEAKING }
 
     @Volatile var state = State.SLEEP
-    @Volatile var persona = "Iris"
+    @Volatile var persona = "Nova"
     /** 0..1 loudness of whoever is talking, decays in the avatar. */
     @Volatile var level = 0f
     /** Mic loudness after gain, for the test meter. */

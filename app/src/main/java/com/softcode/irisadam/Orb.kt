@@ -20,8 +20,8 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /**
- * Side button docked to the right edge of the screen while Iris is on.
- * Glows when Iris/Adam is listening or talking. Tap = start talking (or stop). Drag up/down to move it.
+ * Side button docked to the right edge of the screen while Nova is on.
+ * Glows when Nova/Adam is listening or talking. Tap = start talking (or stop). Drag up/down to move it.
  */
 class Orb(private val app: Context, private val onTap: () -> Unit) {
     enum class State { IDLE, CONNECTING, LISTENING, SPEAKING }

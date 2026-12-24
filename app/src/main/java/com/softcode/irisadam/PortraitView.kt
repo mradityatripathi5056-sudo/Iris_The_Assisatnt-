@@ -19,7 +19,7 @@ import java.io.File
 import kotlin.math.sin
 
 /**
- * Iris / Adam on screen. Uses what the user picked: a photo, and optionally two short videos
+ * Nova / Adam on screen. Uses what the user picked: a photo, and optionally two short videos
  * (one while idle, one while talking). Falls back to the built-in animated character.
  */
 class PortraitView(ctx: Context, private val radiusDp: Float = 16f) : FrameLayout(ctx) {
@@ -32,7 +32,7 @@ class PortraitView(ctx: Context, private val radiusDp: Float = 16f) : FrameLayou
     private val overlay = Overlay(ctx)
     private var hasImage = false
 
-    var persona: String = "Iris"
+    var persona: String = "Nova"
         set(v) {
             field = v
             drawn.persona = v
@@ -59,7 +59,9 @@ class PortraitView(ctx: Context, private val radiusDp: Float = 16f) : FrameLayou
     /** Reloads the picked media for the current persona. */
     fun load() {
         val dir = Avatar.dir(context)
-        val img = File(dir, "${persona}_img")
+        val img = File(dir, "${persona}_img").takeIf { it.exists() }
+            ?: File(dir, "Iris_img").takeIf { persona == "Nova" && it.exists() }
+            ?: File(dir, "${persona}_img")
         hasImage = img.exists()
         if (hasImage) {
             val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
@@ -69,8 +71,10 @@ class PortraitView(ctx: Context, private val radiusDp: Float = 16f) : FrameLayou
         }
         image.visibility = if (hasImage) View.VISIBLE else View.GONE
         drawn.visibility = if (hasImage) View.GONE else View.VISIBLE
-        idle.setFile(File(dir, "${persona}_idle").takeIf { it.exists() })
-        talk.setFile(File(dir, "${persona}_talk").takeIf { it.exists() })
+        idle.setFile(File(dir, "${persona}_idle").takeIf { it.exists() }
+            ?: File(dir, "Iris_idle").takeIf { persona == "Nova" && it.exists() })
+        talk.setFile(File(dir, "${persona}_talk").takeIf { it.exists() }
+            ?: File(dir, "Iris_talk").takeIf { persona == "Nova" && it.exists() })
         talk.alpha = 0f
     }
 

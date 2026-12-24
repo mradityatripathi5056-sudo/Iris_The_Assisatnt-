@@ -118,10 +118,10 @@ object A11y {
             nm.createNotificationChannel(NotificationChannel("iris_remind", "Reminders", NotificationManager.IMPORTANCE_HIGH))
         }
         val open = PendingIntent.getActivity(ctx, 9, settingsIntent(ctx), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = "Phone control (Accessibility) band ho gaya, isliye Iris screen par kaam nahi kar paayegi. Yahan tap karke 'Iris & Adam phone control' phir se on kariye."
+        val text = "Phone control (Accessibility) band ho gaya, isliye Nova screen par kaam nahi kar paayegi. Yahan tap karke 'Nova & Adam phone control' phir se on kariye."
         val n = android.app.Notification.Builder(ctx, "iris_remind")
             .setSmallIcon(R.drawable.ic_notif)
-            .setContentTitle("Iris: Accessibility band ho gaya")
+            .setContentTitle("Nova: Accessibility band ho gaya")
             .setContentText(text)
             .setStyle(android.app.Notification.BigTextStyle().bigText(text))
             .setContentIntent(open)

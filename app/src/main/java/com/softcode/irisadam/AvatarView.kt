@@ -17,12 +17,12 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Original animated character for Iris (and Adam), drawn in code in a neon cyberpunk style.
+ * Original animated character for Nova (and Adam), drawn in code in a neon cyberpunk style.
  * Breathes, blinks, sways, listens with a glow and moves her lips with her voice.
  */
 class AvatarView(ctx: Context) : View(ctx) {
 
-    var persona = "Iris"
+    var persona = "Nova"
         set(v) {
             field = v
             invalidate()
@@ -43,7 +43,7 @@ class AvatarView(ctx: Context) : View(ctx) {
 
     private val skin = Color.parseColor("#D9A27C")
     private val skinShade = Color.parseColor("#B9805E")
-    private val hairIris = Color.parseColor("#1A1430")
+    private val hairNova = Color.parseColor("#1A1430")
     private val hairAdam = Color.parseColor("#17161C")
     private val jacket = Color.parseColor("#2B2457")
     private val cyan = Color.parseColor("#33E6F2")
@@ -128,7 +128,7 @@ class AvatarView(ctx: Context) : View(ctx) {
         c.rotate(sway, cx, top + 70f * u)
         c.translate(0f, breathe)
 
-        val hair = if (isAdam) hairAdam else hairIris
+        val hair = if (isAdam) hairAdam else hairNova
         if (!isAdam) {
             // long back hair, gently moving
             val wave = sin(t * 1.2f) * 1.2f * u
@@ -209,7 +209,7 @@ class AvatarView(ctx: Context) : View(ctx) {
             c.drawLine(ex - side * 3.5f * u, eyeY - 6.2f * u - lift, ex + side * 3.8f * u, eyeY - 7f * u - lift, s)
         }
 
-        // bindi for Iris
+        // bindi for Nova
         if (!isAdam) {
             p.color = accent
             c.drawCircle(cx, top + 37.5f * u, 0.9f * u, p)

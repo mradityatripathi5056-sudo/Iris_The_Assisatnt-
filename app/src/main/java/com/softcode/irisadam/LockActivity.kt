@@ -15,12 +15,12 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** Shows Iris over the lock screen while she talks, and asks the user to unlock when a task needs it. */
+/** Shows Nova over the lock screen while she talks, and asks the user to unlock when a task needs it. */
 class LockActivity : Activity() {
 
     companion object {
         @Volatile var instance: LockActivity? = null
-        /** true while Iris unlocks with the PIN herself, so no extra "unlocked" event is sent */
+        /** true while Nova unlocks with the PIN herself, so no extra "unlocked" event is sent */
         @Volatile var quiet = false
         const val EXTRA_UNLOCK = "unlock"
 
@@ -33,7 +33,7 @@ class LockActivity : Activity() {
             try {
                 (PhoneControl.instance ?: ctx).startActivity(i)
             } catch (e: Exception) {
-                EventLog.add("Lock screen par Iris nahi dikhi: ${e.message}")
+                EventLog.add("Lock screen par Nova nahi dikhi: ${e.message}")
             }
         }
 

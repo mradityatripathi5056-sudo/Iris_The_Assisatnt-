@@ -15,7 +15,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import java.io.ByteArrayOutputStream
 
 /**
- * Accessibility service: lets Iris/Adam read the screen, tap, type, scroll and press system buttons.
+ * Accessibility service: lets Nova/Adam read the screen, tap, type, scroll and press system buttons.
  * Refuses to act inside banking, UPI, payment and trading apps.
  */
 class PhoneControl : AccessibilityService() {
@@ -39,7 +39,7 @@ class PhoneControl : AccessibilityService() {
         EventLog.add("Phone control (Accessibility) on")
         AssistantService.instance?.phoneControlReady()
         if (AssistantService.instance == null && Prefs(this).wantOn) {
-            Reminders.startPrompt(this, "Iris ruki hui hai. Yahan tap kariye, Iris phir se sunne lagegi.")
+            Reminders.startPrompt(this, "Nova ruki hui hai. Yahan tap kariye, Nova phir se sunne lagegi.")
         }
     }
 

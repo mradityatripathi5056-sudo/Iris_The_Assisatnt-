@@ -104,7 +104,7 @@ object EventLog {
             val who = when (l.role) {
                 "me" -> "User"
                 "adam" -> "Adam"
-                else -> "Iris"
+                else -> "Nova"
             }
             val s = "[" + fmt.format(Date(l.time)) + "] " + who + ": " + l.text.replace('\n', ' ').take(220)
             if (size + s.length > maxChars) break
