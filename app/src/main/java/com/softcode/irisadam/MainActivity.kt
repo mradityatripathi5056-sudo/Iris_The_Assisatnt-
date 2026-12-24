@@ -929,16 +929,9 @@ class MainActivity : Activity() {
 
     private fun adbHelp() {
         val msg = "Some phones turn Accessibility off to save battery. " +
-            "Grant this permission once and Nova will turn it back on herself.
-
-" +
-            "From a computer (with USB debugging on):
-${A11y.ADB}
-
-" +
-            "Without a computer: turn on Wireless debugging in Developer options, then run the same command with an app like LADB or Shizuku.
-
-" +
+            "Grant this permission once and Nova will turn it back on herself.\n\n" +
+            "From a computer (with USB debugging on):\n${A11y.ADB}\n\n" +
+            "Without a computer: turn on Wireless debugging in Developer options, then run the same command with an app like LADB or Shizuku.\n\n" +
             "The command has been copied."
         try {
             val cm = getSystemService(android.content.ClipboardManager::class.java)
