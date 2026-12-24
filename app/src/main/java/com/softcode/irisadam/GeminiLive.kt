@@ -63,6 +63,38 @@ class GeminiLive(
     @Volatile private var closedByUs = false
     @Volatile private var fastVad = true
     private val pending = ArrayList<String>()
+    /** Search as the user set it; useSearch may be stripped per model below. */
+    private val wantSearch = useSearch
+
+    init {
+        // Start from the flags that worked last time on this model, so a model
+        // that rejected fast VAD / thinking / search does not cost a failed
+        // connect (and the ended() retry cascade) on every single session.
+        routes.firstOrNull()?.let { loadFlags(it.model) }
+    }
+
+    /** Loads persisted working flags for [model]; defaults (all on) if none saved. */
+    private fun loadFlags(model: String) {
+        val parts = Health.flags(ctx, model)?.split(",")
+        if (parts != null && parts.size == 3) {
+            fastVad = parts[0] == "1"
+            think = parts[1] == "1"
+            useSearch = wantSearch && parts[2] == "1"
+        } else {
+            fastVad = true
+            think = true
+            useSearch = wantSearch
+        }
+    }
+
+    /** One bad listener callback must not kill the socket or skip the rest. */
+    private fun safe(block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            EventLog.add("Listener error: ${e.message}")
+        }
+    }
 
     val model: String get() = routes.getOrNull(idx)?.model ?: ""
 
@@ -139,6 +171,7 @@ class GeminiLive(
             if (idx < routes.size - 1) {
                 EventLog.add("'${route.model}' nahi chala ($reason). Agla try kar rahe hain...")
                 idx++
+                routes.getOrNull(idx)?.let { loadFlags(it.model) }
                 connect()
                 if (wasReady || everReady) {
                     sendText("[EVENT] Connection badla gaya. Baat wahin se aage badhao, user ko chhota sa bolo 'haan, boliye' agar kuch adhoora tha.")
@@ -154,6 +187,7 @@ class GeminiLive(
             // skip it for a few hours, so every wake-up doesn't waste time on it again
             if (route != null && code != -1) Health.markBad(ctx, route.key, route.model, 6 * 60)
             idx++
+            routes.getOrNull(idx)?.let { loadFlags(it.model) }
             connect()
             return
         }
@@ -198,34 +232,41 @@ class GeminiLive(
             synchronized(pending) {
                 ready = true
                 everReady = true
-                routes.getOrNull(idx)?.let { Health.setGood(ctx, it.key, it.model) }
+                routes.getOrNull(idx)?.let {
+                    Health.setGood(ctx, it.key, it.model)
+                    // remember which flags this model accepted; search counts as
+                    // fine when the user had it off (not a model rejection)
+                    Health.saveFlags(ctx, it.model, fastVad, think, useSearch || !wantSearch)
+                }
                 EventLog.add("Gemini juda ${System.currentTimeMillis() - startedAt} ms mein ($model)")
                 toSend = ArrayList(pending)
                 pending.clear()
             }
             toSend.forEach { ws?.send(it) }
-            l.onReady(model)
+            safe { l.onReady(model) }
         }
         o.optJSONObject("serverContent")?.let { sc ->
-            if (sc.optBoolean("interrupted")) l.onInterrupted()
-            sc.optJSONObject("inputTranscription")?.optString("text")?.let { if (it.isNotBlank()) l.onInputText(it) }
-            sc.optJSONObject("outputTranscription")?.optString("text")?.let { if (it.isNotBlank()) l.onOutputText(it) }
+            if (sc.optBoolean("interrupted")) safe { l.onInterrupted() }
+            sc.optJSONObject("inputTranscription")?.optString("text")?.let { if (it.isNotBlank()) safe { l.onInputText(it) } }
+            sc.optJSONObject("outputTranscription")?.optString("text")?.let { if (it.isNotBlank()) safe { l.onOutputText(it) } }
             sc.optJSONObject("modelTurn")?.optJSONArray("parts")?.let { parts ->
                 for (i in 0 until parts.length()) {
                     val data = parts.optJSONObject(i)?.optJSONObject("inlineData")?.optString("data") ?: continue
                     if (data.isEmpty()) continue
-                    try {
-                        l.onAudio(Base64.decode(data, Base64.DEFAULT))
+                    val pcm = try {
+                        Base64.decode(data, Base64.DEFAULT)
                     } catch (_: IllegalArgumentException) {
+                        null
                     }
+                    if (pcm != null) safe { l.onAudio(pcm) }
                 }
             }
-            if (sc.optBoolean("turnComplete")) l.onTurnComplete()
+            if (sc.optBoolean("turnComplete")) safe { l.onTurnComplete() }
         }
         o.optJSONObject("toolCall")?.optJSONArray("functionCalls")?.let { calls ->
             for (i in 0 until calls.length()) {
                 val c = calls.optJSONObject(i) ?: continue
-                l.onToolCall(c.optString("id"), c.optString("name"), c.optJSONObject("args") ?: JSONObject())
+                safe { l.onToolCall(c.optString("id"), c.optString("name"), c.optJSONObject("args") ?: JSONObject()) }
             }
         }
         if (o.has("goAway")) EventLog.add("Gemini: session jaldi khatam hoga")
@@ -288,6 +329,14 @@ class GeminiLive(
         fun id(key: String, model: String) = k(key, model)
         fun lastGood(ctx: Context) = p(ctx).getString("last_good", "") ?: ""
         fun setGood(ctx: Context, key: String, model: String) = p(ctx).edit().putString("last_good", k(key, model)).apply()
+
+        /** Working setup flags per model, as "fastVad,thinking,search" of 1/0. */
+        fun flags(ctx: Context, model: String): String? = p(ctx).getString("flags|" + model, null)
+
+        fun saveFlags(ctx: Context, model: String, fastVad: Boolean, think: Boolean, search: Boolean) {
+            val v = (if (fastVad) "1" else "0") + "," + (if (think) "1" else "0") + "," + (if (search) "1" else "0")
+            p(ctx).edit().putString("flags|" + model, v).apply()
+        }
     }
 
     companion object {

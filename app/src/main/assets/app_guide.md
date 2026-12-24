@@ -22,11 +22,17 @@ Direct tools first: send_whatsapp, whatsapp_reply, read_whatsapp, chat_mode, wha
 - Reply to one message: long-press it, then the reply arrow at the top. Long-press also gives Star, Delete, Forward, Copy, 3-dot (Info, Pin, Edit).
 - Status: Updates tab -> camera / pencil button bottom-right, or "My status".
 - Link: https://wa.me/<countrycode+number>?text=<text> opens a chat with the text ready.
+- Tasks: chat kholna = Chats tab -> search bar mein naam -> chat tap. Starred/media: chat name tap -> Media, links and docs. Group banana: 3-dot -> New group -> log chuno -> naam -> tick.
+- Settings: 3-dot -> Settings (Account/Privacy: last seen, profile photo, status privacy; Chats: wallpaper, backup; Notifications). Status lagana: Updates -> My status.
+- Links: https://wa.me/<number> chat kholta hai (upar wala text wala version message ready karta hai). Send hamesha user ki haan ke baad hi dabao.
 
 ## Telegram | telegram, tg, टेलीग्राम | org.telegram.messenger, org.telegram.plus
 - Top-left 3 lines = menu (New Group, Contacts, Calls, Saved Messages, Settings). Top-right magnifier = search. Pencil button bottom-right = new message.
 - Inside a chat: tap the name for the profile (Call, Video call, Mute); 3-dot: Call, Video Call, Search, Mute, Clear history. Bottom: emoji, "Message" box, paperclip (Gallery, File, Location, Contact, Poll), mic (tap once to switch to round video), Send arrow after typing.
 - Link: https://t.me/<username> opens a person, group or channel.
+- Tasks: Saved Messages = khud ko note bhejna (menu -> Saved Messages). Channel/group join: search -> naam -> Join. Media download: chat name -> Media/Files tab.
+- Settings: menu -> Settings (Privacy and Security, Notifications, Data and Storage: auto-download band karne ke liye).
+- Links: tg://resolve?domain=<username> aur https://t.me/<username> dono profile/channel kholte hain.
 
 ## Instagram | instagram, insta, ig, इंस्टाग्राम, instagram lite | com.instagram.android, com.instagram.lite
 - Bottom bar (new layout): Home, Reels, Messages (paper plane), Search, Profile. Older layout: Home, Search, + Create, Reels, Profile, and Messages is the paper-plane / messenger icon top-right on Home. Check which with read_screen.
@@ -35,12 +41,18 @@ Direct tools first: send_whatsapp, whatsapp_reply, read_whatsapp, chat_mode, wha
 - Profile tab: Edit profile, Share profile; 3 lines top-right = Settings and activity, Saved, Archive.
 - On a post: heart = like, speech bubble = comment, paper plane = share, bookmark on the right = save.
 - Links: https://instagram.com/<username> opens a profile; https://instagram.com/direct/inbox/ opens messages.
+- Tasks: kisi ki profile = Search tab -> username -> profile (Follow/Message buttons). Reel save: bookmark icon; saved dekhna: Profile -> 3 lines -> Saved. Story dekhna: Home ke upar gol circles.
+- Settings: Profile -> 3 lines -> Settings and activity (Account privacy, Notifications, Time management). Close Friends / story reply settings wahin.
+- Links: https://instagram.com/<username> profile, https://instagram.com/reels/ reels feed, https://instagram.com/direct/inbox/ messages.
 
 ## Facebook | facebook, fb, फेसबुक, facebook lite | com.facebook.katana, com.facebook.lite
 - Top: "+" (create), magnifier (search), Messenger icon. Tabs (top or bottom): Home, Video / Reels, Friends, Marketplace, Notifications, Menu (profile picture or 3 lines: Settings, Saved, Groups, Log out).
 - New post: tap "What's on your mind?" at the top of Home, type, then "Post".
 - Under a post: Like, Comment, Share.
 - Link: https://facebook.com/<profile>.
+- Tasks: dost dhoondhna = magnifier -> naam -> People. Group: Menu -> Groups. Saved posts: Menu -> Saved. Marketplace mein sirf dekho, payment/chat-link par kabhi paisa mat bhejo.
+- Settings: Menu -> gear icon (Privacy, Notifications, Password and security — password user khud badle).
+- Links: https://facebook.com/search/top/?q=<words> search kholta hai.
 
 ## Messenger | messenger, fb messenger | com.facebook.orca
 - Chats list; pencil top-right = new message; search bar at the top. Inside a chat: voice call and video call icons top-right; "Aa" message box, camera, gallery, mic, like at the bottom.
@@ -48,25 +60,40 @@ Direct tools first: send_whatsapp, whatsapp_reply, read_whatsapp, chat_mode, wha
 ## Snapchat | snapchat, snap, स्नैपचैट | com.snapchat.android
 - Opens on the camera. Big round button = take snap (hold = video). Bottom tabs: Map, Chat, Camera, Stories, Spotlight.
 - After a snap: blue "Send To" arrow bottom-right, pick friends, Send. Chat tab: tap a friend; message box at the bottom, call and video icons at the top.
+- Tasks: dost add = Chat tab -> + / search -> username. Memories: camera screen par neeche swipe / gallery icon. Story lagana: snap ke baad 'My Story'.
+- Settings: Profile (Bitmoji top-left) -> gear top-right (Notifications, Privacy: who can contact/view story).
+- Link: https://snapchat.com/add/<username> dost add karne ki profile kholta hai.
 
 ## X (Twitter) | x, twitter, ट्विटर | com.twitter.android
 - Bottom tabs: Home, Search, (Grok), Communities, Notifications, Messages. Profile picture top-left = menu (Profile, Bookmarks, Settings).
 - New post: round "+" / feather button bottom-right -> type -> "Post".
 - Link: https://x.com/<username>.
+- Tasks: search = Search tab -> words -> Latest/People tabs. Post save: bookmark icon; dekhna: profile picture -> Bookmarks. Kisi ko follow: profile -> Follow.
+- Settings: profile picture -> Settings and privacy (Notifications, Privacy and safety).
+- Links: https://x.com/search?q=<words> search, https://x.com/<username> profile.
 
 ## LinkedIn | linkedin, linked in | com.linkedin.android
 - Bottom tabs: Home, Video, My Network, Post (+), Notifications, Jobs. Search bar at the top; messaging icon top-right; profile picture top-left (View profile, Settings).
 - New post: "Post" tab -> type -> Post. Jobs: Jobs tab -> search bar.
+- Tasks: naukri = Jobs tab -> title/city search -> job tap (Apply user khud kare). Connection bhejna: profile -> Connect. Profile edit: apni photo -> View profile -> pencil.
+- Settings: profile picture -> Settings (Visibility, Notifications, Sign in & security — password user khud).
+- Links: https://linkedin.com/in/<id> profile, https://linkedin.com/jobs/search/?keywords=<words> jobs search.
 
 ## Threads | threads | com.instagram.barcelona
 - Bottom: Home, Search, New thread (+ / pencil), Activity (heart), Profile. New thread -> type -> Post.
 
 ## Pinterest | pinterest | com.pinterest
 - Bottom: Home, Search, + Create, Messages / Updates, Saved / Profile. Open a pin and tap the red "Save" to keep it on a board.
+- Tasks: idea dhoondhna = Search tab -> words -> pin tap -> Save (board chuno). Apne boards: Saved/Profile tab.
+- Settings: Profile -> 3-dot / gear (Notifications, Privacy).
+- Link: https://pinterest.com/search/pins/?q=<words> search kholta hai.
 
 ## Reddit | reddit | com.reddit.frontpage
 - Bottom: Home, Communities, Create (+), Chat, Inbox. Magnifier top = search. Up / down arrows on a post = vote.
 - Link: https://reddit.com/r/<community>.
+- Tasks: community join = search -> r/<name> -> Join. Post save: bookmark icon; Saved: profile -> Saved. Comment: speech-bubble icon.
+- Settings: profile picture -> Settings (Notifications, Account).
+- Links: https://reddit.com/r/<community> community, https://reddit.com/search/?q=<words> search.
 
 ## Quora | quora | com.quora.android
 - Bottom: Home, Following, Answer, Spaces, Notifications. "Ask" / search bar at the top.
@@ -88,14 +115,20 @@ Direct tools first: send_whatsapp, whatsapp_reply, read_whatsapp, chat_mode, wha
 
 ## Truecaller | truecaller, true caller | com.truecaller
 - Search bar at the top: type a number to see whose it is. Tabs: Calls, Messages, Contacts, Premium. Block: open the number -> Block. For calling use make_call.
+- Tasks: number pehchanna = search bar mein number -> naam/spam report dikhta hai. Spam block: number kholo -> Block -> Block spam. SMS tab mein OTP wale messages kabhi mat padho/batao.
+- Settings: profile/3-dot -> Settings (Block, Notifications, Caller ID). Premium kharidna user ka kaam hai.
 
 ## Phone | phone, dialer, dial pad, call app, फोन, dialler | com.google.android.dialer, com.samsung.android.dialer, com.android.dialer, com.android.contacts, com.android.incallui
 Use make_call / call_log / answer_call / reject_call instead of tapping.
 - Tabs: Favourites, Recents, Contacts, Keypad (green round icon bottom-right opens the keypad).
 - During a call: Mute, Keypad, Speaker, Add call, Hold, red End button at the bottom.
+- Tasks: number save = Keypad mein number -> Add to contacts. Block: Recents -> number -> Details/Block. Voicemail: keypad par 1 long-press (carrier par nirbhar).
+- Settings: 3-dot -> Settings (Display options, Blocked numbers, Calling accounts/SIM). Call recording har phone par nahi hoti.
 
 ## Messages | messages, sms, text message, मैसेज | com.google.android.apps.messaging, com.samsung.android.messaging, com.android.mms
 Use send_sms / read_sms. "Start chat" button bottom-right = new message; send arrow is right of the text box. Never read out or type OTPs for anyone else.
+- Tasks: chat kholna = list mein naam tap; naya = Start chat -> naam/number. Photo bhejna: chat mein + / gallery icon -> photo -> Send. Block: chat -> 3-dot -> Details -> Block.
+- Settings: profile/3-dot -> Settings (Notifications, Spam protection, RCS chats). OTP kabhi kisi ko mat batao/type karo.
 
 ## Contacts | contacts, contact list, कॉन्टैक्ट | com.google.android.contacts, com.samsung.android.app.contacts
 Use find_contact / add_contact / update_contact / delete_contact. In the app: "+" bottom-right = new contact; open a contact for Call, Text, Video, Edit (pencil).
@@ -105,6 +138,9 @@ Use find_contact / add_contact / update_contact / delete_contact. In the app: "+
 - Search: "Search in mail" bar at the top. 3 lines top-left: Inbox, Starred, Snoozed, Sent, Drafts, Spam, Bin, Settings.
 - Open email: reply arrow; 3-dot for Reply all, Forward, Mark unread; bin icon at the top = delete.
 - Link: mailto:<address>?subject=<subject>&body=<text> opens a ready email; then tap Send. Confirm the address, subject and text with the user first.
+- Tasks: mail dhoondhna = 'Search in mail' mein sender/words (from:<name>, has:attachment bhi chalta hai). Star: mail khol kar star icon; Starred folder 3-lines menu mein. Attachment download: mail mein file card par download icon.
+- Settings: 3 lines -> Settings -> account (Notifications, Signature, Vacation responder). Account/password user khud sambhale.
+- Link: mailto:<address>?subject=<subject>&body=<text> (upar). Bhejne se pehle address+text user se confirm karo.
 
 ## Outlook | outlook, hotmail, microsoft outlook | com.microsoft.office.outlook
 - New email: pencil / "New mail" bottom-right. Bottom: Mail, Search, Calendar (or Apps). Folders: profile icon top-left.
@@ -112,10 +148,16 @@ Use find_contact / add_contact / update_contact / delete_contact. In the app: "+
 ## Google Meet | meet, google meet, duo, google duo | com.google.android.apps.tachyon, com.google.android.apps.meetings
 - "New" / "New meeting" to start, "Join with a code" to type a code. In a call: mic, camera and red end button at the bottom; 3-dot for more.
 - Link: https://meet.google.com/<code>.
+- Tasks: meeting join = 'Join with a code' -> code -> Join. Nayi meeting = New -> Start instant meeting, link Share se bhejo. Schedule: Calendar mein event + 'Add Google Meet'.
+- Call mein: neeche mic/camera band-chalu, chat bubble, haath uthana (raise hand), 3-dot mein captions/settings.
+- Link: https://meet.google.com/<code> seedha join screen kholta hai.
 
 ## Zoom | zoom | us.zoom.videomeetings
 - Home: New Meeting, Join (enter the meeting ID), Schedule, Share screen. In a meeting: Mute / Unmute and Start / Stop video at the bottom-left, red Leave / End at the top-right.
 - Link: https://zoom.us/j/<meeting id>.
+- Tasks: join = Join -> Meeting ID (+ passcode user de to) -> Join Meeting. Schedule = Schedule -> topic/time -> Save, invite Share karo.
+- Meeting mein: Mute/Stop video neeche-left, Participants/Chat neeche, Leave top-right (laal). Settings: neeche Settings tab (Meetings, Notifications).
+- Link: https://zoom.us/j/<meeting id> join kholta hai.
 
 ## Microsoft Teams | teams, ms teams, microsoft teams | com.microsoft.teams
 - Bottom: Activity, Chat, Teams, Calendar, Calls. Join a meeting from Calendar -> Join. In a call: camera, mic and red hang-up button.
@@ -124,6 +166,9 @@ Use find_contact / add_contact / update_contact / delete_contact. In the app: "+
 - Address bar at the top (bottom on some phones): type a site or a search, then submit. Square with a number next to it = all tabs; "+" there = new tab.
 - 3-dot: New tab, New Incognito tab, History, Downloads, Bookmarks, Recent tabs, Share, Find in page, Translate, Desktop site, Settings.
 - Faster: open_link with the full https:// address.
+- Tasks: site kholna = address bar mein naam/URL + submit (open_link zyada tez hai). Download dekhna: 3-dot -> Downloads. Page save: 3-dot -> star/Bookmark; Bookmarks 3-dot mein.
+- Settings: 3-dot -> Settings (Privacy: clear browsing data; Passwords user khud dekhe; Site settings: notifications band karna). Incognito: 3-dot -> New Incognito tab.
+- Link: https://www.google.com/search?q=<words> search kholta hai.
 
 ## Firefox | firefox, mozilla | org.mozilla.firefox
 - Address bar at the bottom or top; tabs button next to it; 3-dot for History, Bookmarks, Downloads, Settings. Faster: open_link.
@@ -156,6 +201,9 @@ Use youtube_search to find videos and play_music for songs.
 - Playing a video: tap the video once to show controls. Centre = pause / play; double-tap the left / right side = back / forward 10 seconds; square bottom-right = full screen; gear = quality, speed, captions. "Skip" / "Skip ad" bottom-right of the video after a few seconds.
 - Under the video: Like, Dislike, Share, Download, Save (playlist); "Subscribe" next to the channel name.
 - Shorts: swipe up = next. Link: https://www.youtube.com/results?search_query=<words>.
+- Tasks: channel kholna = video ke neeche channel naam tap -> Subscribe/Videos/Playlists tabs. Download (Premium/offline): video ke neeche Download; Downloads 'You' tab mein. History: You tab -> History.
+- Settings: You tab -> gear (Quality, Notifications, Playback, Downloads). Playback speed: video par gear -> Playback speed.
+- Links: https://www.youtube.com/results?search_query=<words> search, https://www.youtube.com/watch?v=<id> video, https://www.youtube.com/@<channel> channel.
 
 ## YouTube Music | youtube music, yt music | com.google.android.apps.youtube.music
 Use play_music. Bottom: Home, Samples, Explore, Library. Magnifier top-right = search. Mini player at the bottom: tap it for the full player (shuffle, previous, play / pause, next, repeat).
@@ -163,15 +211,24 @@ Use play_music. Bottom: Home, Samples, Explore, Library. Magnifier top-right = s
 ## Spotify | spotify, स्पॉटिफाई | com.spotify.music
 Use play_music. Bottom: Home, Search, Your Library, (Premium / Create). In a playlist or album: green round play button, shuffle icon next to it. Mini player sits above the bottom bar.
 - Link: https://open.spotify.com/search/<words>.
+- Tasks: gaana/playlist = Search tab -> naam -> tap karke play (play_music tez hai). Like: player mein + / heart; Liked Songs Your Library mein. Playlist banana: Your Library -> + -> naam.
+- Download (Premium): playlist/album mein download arrow; offline sunna Library -> Downloaded. Settings: Home par profile/gear (Audio quality, Notifications, Data saver).
+- Links: spotify:search:<words> app mein search, https://open.spotify.com/search/<words> web search.
 
 ## JioSaavn | jiosaavn, saavn, jio saavn | com.jio.media.jiobeats
 Use play_music. Bottom: Home, Search, Library, Pro. Search -> tap the song -> it plays.
+- Tasks: Search -> gaana/artist -> tap play (play_music tez hai). Playlist: Library -> Playlists -> Create. Download Pro mein hota hai, kharidna user ka kaam.
+- Settings: profile/gear (Audio quality, Notifications). Link: https://www.jiosaavn.com/search/<words>.
 
 ## Gaana | gaana, गाना app | com.gaana
 Use play_music. Bottom: Home, Search, Podcasts / Radio, My Music. Search -> tap the song.
+- Tasks: Search -> gaana tap play (play_music tez hai). Apni playlist: My Music -> Playlists. Download Gaana Plus mein.
+- Settings: profile -> Settings (Audio quality, Notifications). Link: https://gaana.com/search/<words>.
 
 ## Wynk Music | wynk, wynk music | com.bsbportal.music
 Use play_music. Bottom: Home, Search, (Podcasts), My Music.
+- Tasks: Search -> gaana tap play (play_music tez hai). Downloads/Library tab mein saved gaane. HelloTunes/caller tune kharidna user ka kaam hai.
+- Settings: profile/menu -> Settings (Audio quality, Notifications).
 
 ## Amazon Music | amazon music, prime music | com.amazon.mp3
 - Bottom: Home, Find (search), Library. Search -> song -> play.
@@ -182,12 +239,20 @@ Use play_music. Bottom: Home, Search, (Podcasts), My Music.
 ## Netflix | netflix, नेटफ्लिक्स | com.netflix.mediaclient
 - First screen "Who's watching?" -> tap the profile. Bottom: Home, (Games), New & Hot, My Netflix (downloads, My List). Magnifier top-right = search.
 - Title page: "Play", "My List", "Download". In the player: tap for controls; "Skip Intro" and "Next Episode" bottom-right.
+- Tasks: search = magnifier -> title. My List mein add: title page -> My List (+). Download: title/episode par download icon; Downloads 'My Netflix' mein. Profile badalna: My Netflix -> profile photo.
+- Settings: My Netflix -> menu/gear (App Settings: download quality, notifications; Account user khud).
+- Link: https://netflix.com/search?q=<words> search kholta hai.
 
 ## Prime Video | prime video, amazon prime, prime, amazon prime video | com.amazon.avod.thirdpartyclient
 - Bottom: Home, (Store), Live, Find / Search, My Stuff / Downloads. Title page: "Watch now" / "Play", "Download", "Watchlist".
+- Tasks: search = Find/Search tab -> title. Watchlist: title page -> Watchlist (+). Download: title page -> Download; My Stuff/Downloads mein milta hai. Rent/buy kabhi mat karo — user khud.
+- Settings: My Stuff -> gear (Stream & download quality, Notifications).
+- Link: https://primevideo.com search ke liye app ka Find tab zyada bharosemand hai.
 
 ## JioHotstar | hotstar, jiohotstar, jio hotstar, disney hotstar, jiocinema, jio cinema | in.startv.hotstar, com.jio.media.ondemand
 - Bottom: Home, Search, (Sparks / News), Downloads, My Space. Live cricket is on Home or Sports. Title page: "Watch Now".
+- Tasks: search = Search tab -> title/team. Live match: Home/Sports banner tap. Download: title page par Download (plan par nirbhar); Downloads tab mein.
+- Settings: My Space -> gear/menu (Downloads quality, Notifications, Account user khud). Subscription kharidna user ka kaam.
 
 ## SonyLIV | sonyliv, sony liv | com.sonyliv
 - Bottom: Home, Search, (Shorts / Premium), Downloads, My Account. Live sports on Home.
@@ -214,23 +279,37 @@ Use play_music. Bottom: Home, Search, (Podcasts), My Music.
 Use the maps tool. Links: google.navigation:q=<place> starts driving navigation directly (add &mode=w for walking, &mode=l for two-wheeler); geo:0,0?q=<place> shows a place; https://www.google.com/maps/search/<words> for nearby searches.
 - App: "Search here" bar at the top; chips below it (Restaurants, Petrol, ATMs, Hotels). Place card: Directions (blue), Start, Call, Save, Share.
 - Directions: pick car / two-wheeler / walk / transit at the top, then "Start". Bottom tabs: Explore, You, Contribute. Profile picture top-right: Location sharing, Offline maps, Timeline, Settings.
+- Tasks: jagah save = place card -> Save -> list chuno; Saved 'You' tab mein. Rasta share: Directions -> 3-dot -> Share directions. Live location share sirf user ke kehne par: profile -> Location sharing.
+- Settings: profile photo -> Settings (Navigation settings: avoid tolls/highways, voice; Offline maps download).
+- Links upar: google.navigation:q=<place> navigation, geo:0,0?q=<place> jagah, https://www.google.com/maps/search/<words> nearby search.
 
 ## Google Photos | photos, google photos | com.google.android.apps.photos
 - Bottom: Photos, Collections (albums, favourites, Bin), Search / Ask Photos. Open a photo: Share, Edit, Lens, Delete (bin) at the bottom; swipe up for details. Long-press to select many.
 - To send the latest photo to someone use send_photo(source=last_photo).
+- Tasks: photo dhoondhna = Search tab mein 'beach', kisi ka naam ya saal likho. Album banana: Collections -> + Create album. Delete ki photo: Collections -> Bin (30 din).
+- Settings: profile photo -> Photos settings (Backup user khud on/off kare — storage/account ka mamla hai).
+- Latest photo bhejna ho to send_photo(source=last_photo) use karo.
 
 ## Gallery | gallery, गैलरी, photo gallery | com.sec.android.gallery3d, com.miui.gallery, com.coloros.gallery3d, com.oneplus.gallery, com.vivo.gallery, com.android.gallery3d, com.motorola.gallery, com.transsion.gallery
 - Tabs: Pictures / Photos, Albums, (Stories). Open a photo: bottom bar Share, Edit, Delete, More (3 dots: details, set as wallpaper). Long-press to select many.
 - To send the latest photo or screenshot to someone use send_photo.
+- Tasks: album kholna = Albums tab. Photo share: photo kholo -> Share -> app/person. Wallpaper: photo -> 3-dot/More -> Set as wallpaper. Delete: bin icon, confirm user se.
+- Settings: 3-dot -> Settings (sync/backup user khud). Latest photo/screenshot bhejne ke liye send_photo.
 
 ## Camera | camera, कैमरा, cam | com.android.camera, com.sec.android.app.camera, com.google.android.GoogleCamera, com.oplus.camera, com.oppo.camera, com.android.camera2, com.motorola.camera3, com.vivo.camera, com.transsion.camera
 Use take_photo. Big round button bottom-centre = shutter; round arrows next to it = switch front / back; small thumbnail bottom-left = last photo. Mode strip above the shutter: Photo, Video, Portrait, Night, Pro. Video: switch to Video, red button to start / stop.
+- Tasks: video = mode strip mein Video -> laal button start/stop. Front camera = gol arrows wala switch (take_photo selfie=true). Photo dekhna: neeche-left thumbnail.
+- Settings: gear icon (photo size, grid, location tag). Flash: bijli wala icon (Auto/On/Off).
 
 ## Google Drive | drive, google drive | com.google.android.apps.docs
 - "+ New" bottom-right (Upload, Scan, Folder, Docs, Sheets). Search bar at the top. Bottom: Home, Starred, Shared, Files. 3-dot on a file: Share, Download, Rename, Make available offline.
+- Tasks: file dhoondhna = search bar (type:pdf, owner:me jaise words bhi). Share: file 3-dot -> Share -> email/link (link sharing user se poochh kar). Download/offline: 3-dot -> Download / Make available offline.
+- Settings: profile/3-lines -> Settings (backup, notifications). Bin: 3-lines -> Bin. Link: https://drive.google.com.
 
 ## Google Docs | docs, google docs | com.google.android.apps.docs.editors.docs
 - "+" bottom-right = new document. Open a doc: pencil = edit; 3-dot: Share & export, Find, Print.
+- Tasks: naya doc = + -> New document; naam upar tap karke badlo. Share: upar share icon -> email (user se confirm). PDF banana: 3-dot -> Share & export -> Save as PDF.
+- Settings: 3-lines menu -> Settings. Link: https://docs.google.com.
 
 ## Google Sheets | sheets, google sheets | com.google.android.apps.docs.editors.sheets
 - "+" bottom-right = new sheet. Tap a cell, type in the bar, tick to save.
@@ -240,6 +319,9 @@ Use take_photo. Big round button bottom-centre = shutter; round arrows next to i
 
 ## Calendar | calendar, google calendar, कैलेंडर | com.google.android.calendar, com.samsung.android.calendar, com.android.calendar, com.coloros.calendar
 Use calendar_events / add_event. In the app: "+" bottom-right (Event, Task, Birthday); 3 lines top-left to switch Day / 3 days / Week / Month / Schedule.
+- Tasks: event banana calendar_events/add_event se tez hai. App mein: + -> Event -> title/time -> Save. Event dhoondhna: magnifier top par.
+- Settings: 3 lines -> Settings (notifications, default view). Doosra account/calendar dikhana bhi wahin se.
+- Link: https://calendar.google.com.
 
 ## Google Keep | keep, google keep, keep notes | com.google.android.keep
 Nova's own notes: note_add / note_list. In Keep: "+" bottom-right (Text, List, Picture, Drawing, Audio); Title and Note boxes; the back arrow saves.
@@ -253,13 +335,20 @@ Nova's own notes: note_add / note_list. In Keep: "+" bottom-right (Text, List, P
 ## Play Store | play store, playstore, google play, app store | com.android.vending
 - Search bar at the top ("Search apps & games"). Bottom: Games, Apps, Search, (Books). App page: green "Install", "Open", "Update", "Uninstall". Profile picture top-right: Manage apps & device (Update all), Payments (never touch), Settings.
 - Links: market://details?id=<package> opens an app page; market://search?q=<words> searches. Free installs are fine when the user asks; never buy a paid app or an in-app item.
+- Tasks: app update = profile photo -> Manage apps & device -> Updates available -> Update all (ya ek app Update). App dhoondhna = upar search; Install sirf free app aur user ke kehne par.
+- Settings: profile -> Settings (Network preferences: auto-update Wi-Fi par; Notifications). Payments/subscription kabhi mat chhuo.
+- Links: market://details?id=<package> app page, market://search?q=<words> search.
 
 ## Files | files, file manager, my files, downloads, फाइल, files by google | com.google.android.apps.nbu.files, com.sec.android.app.myfiles, com.mi.android.globalFileexplorer, com.coloros.filemanager, com.android.documentsui, com.transsion.filemanagerx
 - Files by Google: bottom Clean, Browse, Share. Browse: Downloads, Images, Videos, Audio, Documents, Apps, Internal storage.
 - Samsung My Files: Recent, Categories (Images, Videos, Audio, Documents, Downloads, APKs), Storage. Long-press a file: Share, Move, Copy, Rename, Delete.
+- Tasks: download dhoondhna = Browse -> Downloads. Badi file saaf karna = Clean tab -> suggestions (delete se pehle user se poochho). Share: file long-press -> Share.
+- Settings: 3-dot/menu -> Settings (hidden files dikhana). APK install karna user khud kare.
 
 ## Clock | clock, alarm, घड़ी, alarm clock | com.google.android.deskclock, com.sec.android.app.clockpackage, com.android.deskclock, com.oneplus.deskclock, com.coloros.alarmclock
 Use set_alarm / set_timer. Tabs: Alarm, World clock, Timer, Stopwatch, (Bedtime). Alarm tab: "+" to add, the switch turns an alarm on / off.
+- Tasks: alarm/timer set_alarm/set_timer se tez hai. Stopwatch: Stopwatch tab -> play. World clock: + -> sheher. Bedtime tab mein sleep schedule.
+- Settings: 3-dot -> Settings (alarm sound, snooze length, silent mode mein bhi bajna).
 
 ## Calculator | calculator, कैलकुलेटर | com.google.android.calculator, com.sec.android.app.popupcalculator, com.miui.calculator, com.coloros.calculator
 Calculate yourself and say the answer.
@@ -269,6 +358,9 @@ Calculate yourself and say the answer.
 
 ## Settings | settings, सेटिंग, setting, phone settings | com.android.settings
 Use open_settings(page) for a direct page, and quick_toggle / set_brightness / volume / set_dnd for switches. In Settings: "Search settings" bar at the top finds anything. Before changing screen lock, security, accounts or reset options ask the user.
+- Tasks: kuch bhi dhoondhna = upar 'Search settings' mein likho (jaise 'hotspot', 'app lock'). App ki jaankari: Apps -> app -> Storage (cache clear), Permissions, Force stop — open_settings(page=apps, app=<name>) seedha kholta hai.
+- Aam raaste: Battery -> Battery usage; Display -> Dark theme/Brightness; Sound -> ringtone; Accessibility -> installed apps (Nova yahin on hoti hai).
+- Lock/security/account/reset badalne se pehle hamesha user se poochho; PIN/password user khud daale.
 
 ## Google Home | google home, home app | com.google.android.apps.chromecast.app
 - Favourites / Devices tabs; tap a device tile to turn it on / off.
@@ -289,18 +381,31 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 - Search bar at the top ("Search Amazon.in") with mic and camera. Bottom: Home, You (Your Orders, Buy Again, Lists, Account), More, Cart, Menu.
 - Product page: price, "Add to Cart", "Buy Now". Track: You -> Your Orders -> the order -> Track package.
 - Never place an order or pay: tell the user the item and price and let them press Buy / Place order. Amazon Pay is off limits.
+- Tasks: order track = You -> Your Orders -> order -> Track package. Wishlist: product par heart; Lists 'You' tab mein. Return: Your Orders -> item -> Return (final step user).
+- Settings: Menu (3 lines) -> Settings (Notifications, Addresses user khud).
+- Links: https://www.amazon.in/s?k=<words> search, https://www.amazon.in/dp/<ASIN> product. Order/pay kabhi mat karo.
 
 ## Flipkart | flipkart, फ्लिपकार्ट | com.flipkart.android
 - Search bar at the top. Bottom: Home, (Play / SuperCoin), Categories, Account (Orders, Wishlist), Cart. Product: "Add to cart", "Buy now". Orders: Account -> Orders. Never place an order or pay.
+- Tasks: order track = Account -> Orders -> order. Wishlist: product par heart; Account -> Wishlist. Return: Orders -> item -> Return (final user).
+- Settings: Account -> gear (Notifications, Addresses user khud).
+- Link: https://www.flipkart.com/search?q=<words> search. Order/pay kabhi mat karo.
 
 ## Meesho | meesho, मीशो | com.meesho.supply
 - Search bar at the top. Bottom: Home, Categories, (Mall), Orders, Account. Product: "Add to Cart", "Buy Now". Never place an order or pay.
+- Tasks: order = Orders tab -> order tap (track/return wahin, final step user). Wishlist: product par heart.
+- Settings: Account -> Settings (Notifications, Address user khud).
+- Link: https://meesho.com/search?q=<words> search. Order/pay kabhi mat karo.
 
 ## Myntra | myntra | com.myntra.android
 - Magnifier at the top; bottom: Home, (FWD / Minis), Categories, Profile; bag icon top-right. Product: pick a size, "Add to bag". Never pay.
+- Tasks: bag = top-right bag icon. Wishlist: product par heart; neeche Profile/Wishlist. Order: Profile -> Orders. Size chart product page par hota hai.
+- Settings: Profile -> gear (Notifications). Link: https://www.myntra.com/<item-with-dashes> (jaise running-shoes). Order/pay kabhi mat karo.
 
 ## Ajio | ajio | com.ril.ajio
 - Search at the top; bottom: Home, Categories, (Stores), Wishlist, Bag / Account. Pick a size -> "Add to bag". Never pay.
+- Tasks: bag = Bag tab/icon. Wishlist: heart icon. Order: Account -> Orders. Size chunna zaroori hai Add to bag se pehle.
+- Settings: Account -> Settings (Notifications). Link: https://www.ajio.com/search/?text=<words> search. Order/pay kabhi mat karo.
 
 ## Nykaa | nykaa | com.fsn.nykaa
 - Search at the top; bottom: Home, Categories, (Luxe / Offers), Account; bag top-right. Never pay.
@@ -319,15 +424,25 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 
 ## Blinkit | blinkit, grofers, ब्लिंकिट | com.grofers.customerapp
 - Search bar at the top ("Search 'milk'"); "ADD" button on each item, "+" / "-" to change quantity; green cart bar at the bottom "View cart". Never pay or place the order; the user does it.
+- Tasks: item = search -> ADD, + / - se quantity. Cart: neeche green 'View cart' bar. Order track: profile -> Your orders (live order Home par bhi dikhta hai).
+- Address badalna: upar location tap (user se confirm). Link: https://blinkit.com/s/?q=<words> search. Order/pay user khud kare.
 
 ## Zepto | zepto | com.zeptoconsumerapp
 - Search at the top; "ADD" on items; cart at the bottom or top. Never pay.
+- Tasks: item = search -> ADD, cart neeche/top par. Order track: profile/account -> Orders.
+- Address: upar location se badlo (confirm karke). Link: https://www.zepto.com. Order/pay user khud kare.
 
 ## Swiggy | swiggy, instamart, स्विगी | in.swiggy.android
 - Home: Food, Instamart, Dineout tiles; search bar at the top. Restaurant -> "ADD" on dishes -> "View Cart" at the bottom. Orders: profile icon top-right -> Orders; a live order shows on Home. Never pay or place the order.
+- Tasks: khana = Food tile/search -> restaurant -> dish ADD -> View Cart. Grocery = Instamart tile -> search -> ADD. Order track: profile -> Orders; live order Home par.
+- Settings: profile icon -> Settings (Notifications, Addresses user khud).
+- Link: https://www.swiggy.com/search?query=<words> search. Order/pay user khud kare.
 
 ## Zomato | zomato, जोमाटो | com.application.zomato
 - Search at the top ("Restaurant name or a dish"); Delivery and Dining tabs. Restaurant -> "ADD" -> "View cart". Profile icon top-right -> Your orders. Never pay.
+- Tasks: khana = Delivery tab -> search restaurant/dish -> ADD -> View cart. Table book: Dining tab. Order track: profile -> Your orders.
+- Settings: profile icon -> Settings (Notifications, Addresses user khud).
+- Link: https://www.zomato.com search ke liye app ka search bar bharosemand hai. Order/pay user khud kare.
 
 ## BigBasket | bigbasket, big basket, bb | com.bigbasket.mobileapp
 - Search at the top; "Add" on items; basket icon for the cart. Never pay.
@@ -349,18 +464,26 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 
 ## Uber | uber, उबर | com.ubercab
 - "Where to?" box at the top -> type the destination -> pick a ride (Auto, Moto, Go, Premier) with prices -> "Choose / Confirm <ride>" -> confirm pickup. Tell the user the price and get a clear yes before the final confirm button. Activity tab = past trips.
+- Tasks: ride = 'Where to?' -> destination -> ride type chuno (price dikhta hai) -> price user ko bata kar haan lo, tabhi Confirm. Trip share/cancel: ride ke dauran neeche panel mein.
+- Settings: Account tab -> Settings (Notifications, Saved places). Payment method user khud sambhale.
 
 ## Ola | ola, ola cabs | com.olacabs.customer
 - "Where to?" / "Search destination" -> pick a ride with its price -> "Book <ride>". Get a clear yes with the price first.
+- Tasks: ride = destination likho -> ride type+price -> user ki haan ke baad Book. Driver ko call/message: ride screen par buttons.
+- Settings: profile/menu -> Settings (Saved places, Notifications). Payment user khud.
 
 ## Rapido | rapido | com.rapido.passenger
 - "Where are you going?" -> Bike / Auto / Cab with price -> "Book". Get a clear yes with the price first.
+- Tasks: ride = 'Where are you going?' -> Bike/Auto/Cab+price -> user ki haan ke baad Book. Captain ko call: ride screen se.
+- Settings: profile -> Settings (Notifications, Saved addresses). Payment user khud.
 
 ## Namma Yatri | namma yatri | in.juspay.nammayatri
 - "Where to?" -> pick an estimate -> "Request". Get a clear yes first.
 
 ## IRCTC Rail Connect | irctc, rail connect, train ticket, railway | cris.org.in.prs.ima
 - Login by the user. "Book Ticket": From, To, Date, Class, Quota -> "Search Trains". Booking and payment only by the user. PNR: "PNR Enquiry" or "My Bookings".
+- Tasks: train dhoondhna = Book Ticket -> From/To/Date/Class -> Search Trains (availability dikhti hai). PNR: home par PNR Enquiry -> number. My Bookings mein purane tickets.
+- Login, captcha aur payment sirf user kare. Ticket book karne ka final step kabhi mat dabao.
 
 ## Where is my Train | where is my train, train status, wimt, train running status | com.whereismytrain.android
 - Search bar: train number or name -> live running status. "PNR" tab for PNR status. Works offline.
@@ -370,6 +493,8 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 
 ## MakeMyTrip | makemytrip, mmt, make my trip | com.makemytrip
 - Tiles: Flights, Hotels, Trains, Bus, Cabs, Holidays. From, To, Date -> Search. Never pay.
+- Tasks: flight = Flights tile -> From/To/Date -> Search (price/filter dikhao). Hotel = Hotels -> sheher/dates. Booking dekhna: My Trips tab.
+- Settings: profile -> Settings (Notifications). Payment/booking final step user khud kare.
 
 ## Goibibo | goibibo | com.goibibo
 - Tiles: Flights, Hotels, Trains, Bus, Cabs. Search like MakeMyTrip. Never pay.
@@ -490,3 +615,5 @@ Use open_settings(page) for a direct page, and quick_toggle / set_brightness / v
 
 ## Blocked apps | gpay, google pay, phonepe, phone pe, paytm, bhim, cred, yono, sbi, hdfc, icici, axis, kotak, groww, zerodha, kite, upstox, angel one, dhan, mt5, metatrader, mobikwik, amazon pay, dream11, mpl, rummy, google wallet, bank app | com.google.android.apps.nbu.paisa.user, com.phonepe.app, net.one97.paytm, in.org.npci.upiapp, com.dreamplug.androidapp, com.sbi.lotusintouch, com.snapwork.hdfc, com.csam.icici.bank.imobile, com.axis.mobile, com.msf.kbank.mobile, com.nextbillion.groww, com.zerodha.kite3, in.upstox.pro, com.msf.angelmobile, com.dhan.live, net.metaquotes.metatrader5, com.mobikwik_new, com.app.dream11Pro, com.mpl.androidapp, com.google.android.apps.walletnfcrel
 Banking, UPI, payment, trading, betting and real-money game apps: Nova may only open them. Never tap, type, read the screen, pay, send money or trade inside them. Tell the user to do it themselves.
+- Paytm, PhonePe, Google Pay (GPay), BHIM aur sab bank/UPI/trading apps: Nova sirf app KHOL sakti hai (open_app). Andar tap, type, screen padhna, balance dekhna, paisa bhejna, recharge/bill pay, trade — kuch nahi.
+- PIN, OTP, password kabhi mat maango, mat batao, mat type karo. User ko saaf bolo: 'Ye aapko khud karna hoga', aur app khol kar chhod do.

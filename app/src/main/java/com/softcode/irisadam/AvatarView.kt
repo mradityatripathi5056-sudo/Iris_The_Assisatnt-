@@ -43,10 +43,10 @@ class AvatarView(ctx: Context) : View(ctx) {
 
     private val skin = Color.parseColor("#D9A27C")
     private val skinShade = Color.parseColor("#B9805E")
-    private val hairNova = Color.parseColor("#1A1430")
+    private val hairNova = Color.parseColor("#0E1A2E")
     private val hairAdam = Color.parseColor("#17161C")
-    private val jacket = Color.parseColor("#2B2457")
-    private val cyan = Color.parseColor("#33E6F2")
+    private val jacket = Color.parseColor("#13263C")
+    private val cyan = Color.parseColor("#22D3EE")
     private val pink = Color.parseColor("#FF4FB0")
     private val white = Color.parseColor("#F4F1FF")
     private val lip = Color.parseColor("#B8475E")
@@ -106,7 +106,7 @@ class AvatarView(ctx: Context) : View(ctx) {
         path.lineTo(cx + 9f * u, top + 74f * u)
         path.cubicTo(cx + 22f * u, top + 76f * u, cx + 38f * u, top + 82f * u, cx + 40f * u, top + 101f * u)
         path.close()
-        p.shader = LinearGradient(0f, top + 74f * u, 0f, top + 100f * u, jacket, Color.parseColor("#151231"), Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, top + 74f * u, 0f, top + 100f * u, jacket, Color.parseColor("#0A1626"), Shader.TileMode.CLAMP)
         c.drawPath(path, p)
         p.shader = null
         // neon collar lines
@@ -327,7 +327,7 @@ class CyberView(ctx: Context) : View(ctx) {
         val h = height.toFloat()
         if (w < 10f || h < 10f) return
         val t = (SystemClock.elapsedRealtime() - t0) / 1000f
-        p.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.parseColor("#0B0E22"), Color.parseColor("#1C1240"), Color.parseColor("#2A0E3A")), null, Shader.TileMode.CLAMP)
+        p.shader = LinearGradient(0f, 0f, 0f, h, intArrayOf(Color.parseColor("#070B12"), Color.parseColor("#0D1B2E"), Color.parseColor("#0A2438")), null, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w, h, p)
         p.shader = null
 
@@ -337,7 +337,7 @@ class CyberView(ctx: Context) : View(ctx) {
             floatArrayOf(0.05f, 0.44f, 0.22f, 0.64f), floatArrayOf(0.78f, 0.42f, 0.96f, 0.62f)
         )
         screens.forEachIndexed { i, r ->
-            val col = if (i % 2 == 0) Color.parseColor("#FF4FB0") else Color.parseColor("#33E6F2")
+            val col = if (i % 2 == 0) Color.parseColor("#FF4FB0") else Color.parseColor("#22D3EE")
             rect.set(r[0] * w, r[1] * h, r[2] * w, r[3] * h)
             p.color = Color.argb(46, Color.red(col), Color.green(col), Color.blue(col))
             c.drawRoundRect(rect, 6f, 6f, p)
@@ -361,14 +361,14 @@ class CyberView(ctx: Context) : View(ctx) {
         val horizon = h * 0.7f
         for (k in 0..12) {
             val x = w * k / 12f
-            s.color = Color.argb(60, 255, 79, 176)
+            s.color = Color.argb(48, 34, 211, 238)
             c.drawLine(w / 2f + (x - w / 2f) * 0.25f, horizon, x, h, s)
         }
         val shift = (t * 0.25f) % 1f
         for (k in 0..6) {
             val f = ((k + shift) / 6f)
             val y = horizon + (h - horizon) * f * f
-            s.color = Color.argb((40 + 80 * f).toInt(), 51, 230, 242)
+            s.color = Color.argb((40 + 80 * f).toInt(), 34, 211, 238)
             c.drawLine(0f, y, w, y, s)
         }
         postInvalidateOnAnimation()

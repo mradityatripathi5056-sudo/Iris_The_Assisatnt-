@@ -10,20 +10,27 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
 import kotlin.random.Random
 
-/** App colours: warm graphite with a fine grain, ink off-white, one vermilion accent and a slate blue. */
+/** App colours: deep navy-black, cyan accent (Jarvis-style), pale blue ink. */
 object Theme {
-    val bg = Color.parseColor("#131314")
-    val card = Color.parseColor("#1B1B1E")
-    val card2 = Color.parseColor("#26262A")
-    val line = Color.parseColor("#2F2F34")
-    val ink = Color.parseColor("#EEEBE6")
-    val muted = Color.parseColor("#8F8B85")
-    val accent = Color.parseColor("#D64B3C")
-    val cyan = Color.parseColor("#8295B5")
-    val good = Color.parseColor("#7CBF94")
-    val bad = Color.parseColor("#E0675A")
-    val iris = Color.parseColor("#D64B3C")
-    val adam = Color.parseColor("#6F8FC7")
+    val bg = Color.parseColor("#070B12")
+    val card = Color.parseColor("#111A28")
+    val card2 = Color.parseColor("#162233")
+    val line = Color.parseColor("#22334A")
+    val ink = Color.parseColor("#EAF2FF")
+    val muted = Color.parseColor("#9DB0C6")
+    val accent = Color.parseColor("#22D3EE")
+    val cyan = Color.parseColor("#22D3EE")
+    val good = Color.parseColor("#34D399")
+    val bad = Color.parseColor("#FB7185")
+    val iris = Color.parseColor("#22D3EE")
+    val adam = Color.parseColor("#60A5FA")
+    /** Text/icons sitting on a filled accent surface. */
+    val onAccent = Color.parseColor("#04202B")
+    /** Thinking / connecting status dot. */
+    val amber = Color.parseColor("#FBBF24")
+    /** User chat bubble fill and stroke. */
+    val bubbleMe = Color.parseColor("#0E2A38")
+    val bubbleMeLine = Color.parseColor("#1E4A5F")
 
     /** Background with a soft film-grain texture. */
     fun textured(ctx: Context, base: Int = bg): Drawable {
@@ -32,7 +39,7 @@ object Theme {
         val r = Random(7)
         val px = IntArray(n * n) {
             val v = r.nextInt(256)
-            val a = r.nextInt(10, 26)
+            val a = r.nextInt(4, 11)
             Color.argb(a, v, v, v)
         }
         bmp.setPixels(px, 0, n, 0, 0, n, n)

@@ -24,6 +24,10 @@ class PhoneControl : AccessibilityService() {
         @Volatile
         var instance: PhoneControl? = null
 
+        /** Set by AssistantService from Prefs.fastMode: smaller screen dumps, faster settling. */
+        @Volatile
+        var fastMode: Boolean = true
+
         private val BLOCKED = listOf(
             "paytm", "phonepe", "com.google.android.apps.nbu.paisa", "bhim", "upi", "bank", "sbi",
             "hdfc", "icici", "axis", "kotak", "yono", "mobikwik", "dreamplug", "cred", "groww",
@@ -139,7 +143,7 @@ class PhoneControl : AccessibilityService() {
     }
 
     private fun collect(n: AccessibilityNodeInfo, out: MutableList<El>, inAction: Boolean, depth: Int, sw: Int, sh: Int) {
-        if (depth > 50 || out.size >= 120) return
+        if (depth > 50 || out.size >= if (fastMode) 50 else 120) return
         if (!n.isVisibleToUser) return
         val text = n.text?.toString()?.trim().orEmpty()
         val desc = n.contentDescription?.toString()?.trim().orEmpty()
@@ -166,11 +170,13 @@ class PhoneControl : AccessibilityService() {
                 }
             }
             label = label.replace('\n', ' ')
-            if (label.length > 80) label = label.take(80) + "..."
+            val cap = if (fastMode) 45 else 80
+            if (label.length > cap) label = label.take(cap) + "..."
             out.add(El(n, kind, label, pos(n, sw, sh)))
         } else if (!inAction && (text.isNotEmpty() || desc.isNotEmpty())) {
             var label = text.ifEmpty { desc }.replace('\n', ' ')
-            if (label.length > 80) label = label.take(80) + "..."
+            val cap = if (fastMode) 45 else 80
+            if (label.length > cap) label = label.take(cap) + "..."
             out.add(El(n, "Text", label, pos(n, sw, sh)))
         }
         for (i in 0 until n.childCount) {
@@ -190,10 +196,18 @@ class PhoneControl : AccessibilityService() {
 
     private fun format(l: List<El>): String {
         val sb = StringBuilder("App: ").append(currentPackage()).append('\n')
+        val maxEls = if (fastMode) 50 else 120
+        val maxChars = if (fastMode) 2200 else 4500
         for (i in l.indices) {
+            if (i >= maxEls) {
+                sb.append("... (aur bhi hai, scroll karke dekho)")
+                break
+            }
             val e = l[i]
-            sb.append('[').append(i).append("] ").append(e.kind).append(" '").append(e.label).append("' (").append(e.pos).append(")\n")
-            if (sb.length > 4500) {
+            sb.append('[').append(i).append("] ").append(e.kind).append(" '").append(e.label).append("'")
+            if (!fastMode) sb.append(" (").append(e.pos).append(")")
+            sb.append('\n')
+            if (sb.length > maxChars) {
                 sb.append("... (aur bhi hai, scroll karke dekho)")
                 break
             }
@@ -212,11 +226,11 @@ class PhoneControl : AccessibilityService() {
 
     /** Waits for the screen to settle after an action, then returns it. */
     fun screenAfterAction(): String {
-        SystemClock.sleep(200)
+        SystemClock.sleep(if (fastMode) 90 else 200)
         var last = sigOf(snapshot())
-        val end = SystemClock.elapsedRealtime() + 1500
+        val end = SystemClock.elapsedRealtime() + if (fastMode) 800 else 1500
         while (SystemClock.elapsedRealtime() < end) {
-            SystemClock.sleep(180)
+            SystemClock.sleep(if (fastMode) 80 else 180)
             val now = sigOf(snapshot())
             if (now == last) break
             last = now
@@ -653,8 +667,10 @@ class PhoneControl : AccessibilityService() {
         return false
     }
 
-    /** Screenshot as a JPEG (Android 11+). */
-    fun screenshot(maxSide: Int = 1024, quality: Int = 70, cb: (ByteArray?) -> Unit) {
+    /** Screenshot as a JPEG (Android 11+). 0 = default: fastMode 768/q60, else 1024/q70. */
+    fun screenshot(maxSide: Int = 0, quality: Int = 0, cb: (ByteArray?) -> Unit) {
+        val ms = if (maxSide > 0) maxSide else if (fastMode) 768 else 1024
+        val q = if (quality > 0) quality else if (fastMode) 60 else 70
         if (Build.VERSION.SDK_INT < 30) {
             cb(null)
             return
@@ -669,12 +685,12 @@ class PhoneControl : AccessibilityService() {
                         cb(null)
                         return
                     }
-                    val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+                    val scale = ms.toFloat() / maxOf(bmp.width, bmp.height)
                     val small = if (scale < 1f)
                         Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
                     else bmp
                     val bos = ByteArrayOutputStream()
-                    small.compress(Bitmap.CompressFormat.JPEG, quality, bos)
+                    small.compress(Bitmap.CompressFormat.JPEG, q, bos)
                     cb(bos.toByteArray())
                 } catch (e: Exception) {
                     cb(null)

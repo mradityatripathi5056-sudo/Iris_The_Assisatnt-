@@ -26,14 +26,15 @@ object EventLog {
             lines.addLast(line)
             while (lines.size > 200) lines.removeFirst()
         }
-        listeners.forEach { it(line) }
+        // one bad listener must not break logging (or the caller) for the rest
+        listeners.forEach { try { it(line) } catch (_: Exception) { } }
     }
 
     fun all(): List<String> = synchronized(lines) { lines.toList() }
 
     fun setStatus(s: String) {
         status = s
-        statusListeners.forEach { it(s) }
+        statusListeners.forEach { try { it(s) } catch (_: Exception) { } }
     }
 
     // chat bubbles for the app screen: role is "me", "iris", "adam" or "sys"
@@ -86,7 +87,7 @@ object EventLog {
             while (chat.size > 300) chat.removeFirst()
         }
         persist()
-        chatListeners.forEach { it(line) }
+        chatListeners.forEach { try { it(line) } catch (_: Exception) { } }
     }
 
     fun clearChat() {

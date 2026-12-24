@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -42,6 +43,7 @@ class MainActivity : Activity() {
 
     private lateinit var prefs: Prefs
     private lateinit var statusTv: TextView
+    private lateinit var statusDot: View
     private lateinit var startBtn: Button
     private lateinit var avatar: PortraitView
     private lateinit var nameTv: TextView
@@ -63,8 +65,25 @@ class MainActivity : Activity() {
     private lateinit var emptyState: LinearLayout
 
     private val logListener: (String) -> Unit = { line -> ui.post { appendLog(line) } }
-    private val statusListener: (String) -> Unit = { s -> ui.post { statusTv.text = s; refreshStart() } }
+    private val statusListener: (String) -> Unit = { s -> ui.post { setStatus(s); refreshStart() } }
     private val chatListener: (EventLog.Line) -> Unit = { l -> ui.post { addBubble(l) } }
+
+    /** Status text plus a coloured dot: amber thinking/connecting, cyan listening, ink speaking, green ready. */
+    private fun setStatus(s: String) {
+        if (!::statusTv.isInitialized) return
+        statusTv.text = s
+        if (!::statusDot.isInitialized) return
+        val low = s.lowercase()
+        val col = when {
+            low.contains("thinking") || low.contains("connecting") || low.contains("loading") -> Theme.amber
+            low.contains("speaking") -> Theme.ink
+            low.contains("listening") -> Theme.accent
+            low.contains("blocked") || low.contains("permission") -> Theme.bad
+            low.startsWith("say") -> Theme.good
+            else -> Theme.muted
+        }
+        statusDot.background = box(col, 4)
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -74,6 +93,8 @@ class MainActivity : Activity() {
         EventLog.init(this)
         @Suppress("DEPRECATION")
         window.statusBarColor = Theme.bg
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Theme.bg
         setContentView(build())
     }
 
@@ -89,7 +110,7 @@ class MainActivity : Activity() {
         ui.removeCallbacks(meter)
         ui.post(meter)
         emptyState.visibility = if (chatBox.childCount == 0) View.VISIBLE else View.GONE
-        statusTv.text = EventLog.status
+        setStatus(EventLog.status)
         Diag.takePendingCrash()?.let {
             EventLog.add("The app crashed last time: $it")
             toast("The app crashed last time. See Settings → Diagnostics for details.")
@@ -130,6 +151,12 @@ class MainActivity : Activity() {
         if (stroke != null) setStroke(dp(1), stroke)
     }
 
+    private fun ripple(content: GradientDrawable, dark: Boolean = false): android.graphics.drawable.RippleDrawable =
+        android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(if (dark) Color.argb(48, 4, 32, 43) else Color.argb(40, 255, 255, 255)),
+            content, null
+        )
+
     private fun text(s: String, size: Float, color: Int, bold: Boolean = false): TextView {
         val t = TextView(this)
         t.text = s
@@ -145,14 +172,11 @@ class MainActivity : Activity() {
         val b = Button(this)
         b.text = s
         b.setAllCaps(false)
-        b.textSize = 13.5f
+        b.textSize = 14f
         b.typeface = medium
         b.letterSpacing = 0.01f
-        b.setTextColor(if (filled) Color.WHITE else Theme.ink)
-        b.background = android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(Color.argb(40, 255, 255, 255)),
-            box(if (filled) Theme.accent else Color.TRANSPARENT, 10, if (filled) null else Theme.line), null
-        )
+        b.setTextColor(if (filled) Theme.onAccent else Theme.ink)
+        b.background = ripple(box(if (filled) Theme.accent else Color.TRANSPARENT, 12, if (filled) null else Theme.line), filled)
         b.stateListAnimator = null
         b.minHeight = dp(44)
         b.setPadding(dp(16), dp(8), dp(16), dp(8))
@@ -179,6 +203,8 @@ class MainActivity : Activity() {
         e.setTextColor(Theme.ink)
         e.setHintTextColor(Theme.muted)
         e.setSingleLine(true)
+        e.textSize = 15f
+        e.minHeight = dp(48)
         e.backgroundTintList = ColorStateList.valueOf(Theme.line)
         e.inputType = if (secret) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_CLASS_TEXT
         fields[key] = e
@@ -188,6 +214,8 @@ class MainActivity : Activity() {
     private fun check(key: String, s: String, value: Boolean): CheckBox {
         val c = CheckBox(this)
         c.text = s
+        c.textSize = 14f
+        c.minHeight = dp(48)
         c.setTextColor(Theme.ink)
         c.buttonTintList = ColorStateList.valueOf(Theme.accent)
         c.isChecked = value
@@ -200,6 +228,7 @@ class MainActivity : Activity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.VOICES)
         val i = Prefs.VOICES.indexOf(selected)
         if (i >= 0) sp.setSelection(i)
+        sp.minHeight = dp(48)
         sp.backgroundTintList = ColorStateList.valueOf(Theme.muted)
         fields[key] = sp
         return sp
@@ -213,6 +242,7 @@ class MainActivity : Activity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items.map { it.first })
         val i = items.indexOfFirst { it.second == selected }
         if (i >= 0) sp.setSelection(i)
+        sp.minHeight = dp(48)
         sp.backgroundTintList = ColorStateList.valueOf(Theme.muted)
         fields[key] = sp
         choiceValues[key] = items.map { it.second }
@@ -281,14 +311,14 @@ class MainActivity : Activity() {
     }
 
     private fun label(s: String): TextView {
-        val t = text(s, 12.5f, Theme.muted)
+        val t = text(s, 12f, Theme.muted)
         t.setPadding(0, dp(10), 0, dp(2))
         return t
     }
 
     /** A collapsible card. */
     private fun section(parent: LinearLayout, title: String, open: Boolean = false): LinearLayout {
-        val head = text((if (open) "−   " else "+   ") + title, 14.5f, Theme.ink)
+        val head = text((if (open) "−   " else "+   ") + title, 14f, Theme.ink)
         head.typeface = medium
         head.setPadding(dp(16), dp(14), dp(16), dp(14))
         head.background = box(Theme.card, 12, Theme.line)
@@ -313,8 +343,8 @@ class MainActivity : Activity() {
         pages.forEachIndexed { idx, v -> v.visibility = if (idx == i) View.VISIBLE else View.GONE }
         navBtns.forEachIndexed { idx, b ->
             val sel = idx == i
-            b.setTextColor(if (sel) Color.WHITE else Theme.muted)
-            b.background = box(if (sel) Theme.accent else Color.TRANSPARENT, 14)
+            b.setTextColor(if (sel) Theme.accent else Theme.muted)
+            b.background = ripple(box(if (sel) Theme.card2 else Color.TRANSPARENT, 12, if (sel) Theme.line else null))
         }
         if (i == 3) refreshPerms()
     }
@@ -332,7 +362,7 @@ class MainActivity : Activity() {
     private fun pageTitle(parent: LinearLayout, title: String, sub: String) {
         val t = text(title, 20f, Theme.ink, true)
         parent.addView(t)
-        val s = text(sub, 12.5f, Theme.muted)
+        val s = text(sub, 12f, Theme.muted)
         s.setPadding(0, dp(4), 0, dp(8))
         parent.addView(s)
     }
@@ -347,12 +377,17 @@ class MainActivity : Activity() {
         val head = LinearLayout(this)
         head.gravity = Gravity.CENTER_VERTICAL
         head.addView(text(title, 15f, Theme.ink, true), weighted())
-        val st = text(status, 11f, Theme.good, true)
+        val pillCol = when {
+            status == "Off" || status == "Tap Start" -> Theme.muted
+            status.contains("apps") -> Theme.accent
+            else -> Theme.good
+        }
+        val st = text(status, 11f, pillCol, true)
         st.setPadding(dp(8), dp(3), dp(8), dp(3))
         st.background = box(Theme.card2, 10, Theme.line)
         head.addView(st)
         card.addView(head)
-        val d = text(desc, 12.5f, Theme.muted)
+        val d = text(desc, 12f, Theme.muted)
         d.setPadding(0, dp(5), 0, 0)
         d.setLineSpacing(0f, 1.25f)
         card.addView(d)
@@ -362,7 +397,7 @@ class MainActivity : Activity() {
 
     private fun chip(parent: LinearLayout, label: String, action: () -> Unit) {
         val b = button(label) { action() }
-        b.textSize = 12.5f
+        b.textSize = 12f
         b.minHeight = dp(44)
         parent.addView(b, weighted(4))
     }
@@ -383,23 +418,33 @@ class MainActivity : Activity() {
         top.gravity = Gravity.CENTER_VERTICAL
         top.setPadding(dp(16), dp(12), dp(16), dp(10))
         avatar = PortraitView(this, 24f)
-        top.addView(avatar, LinearLayout.LayoutParams(dp(48), dp(48)))
+        top.addView(avatar, LinearLayout.LayoutParams(dp(44), dp(44)))
         val nameCol = LinearLayout(this)
         nameCol.orientation = LinearLayout.VERTICAL
         nameCol.setPadding(dp(12), 0, dp(8), 0)
-        nameTv = text("Nova", 20f, Theme.ink, true)
+        nameTv = text("Nova", 18f, Theme.ink, true)
         nameCol.addView(nameTv)
+        val pill = LinearLayout(this)
+        pill.gravity = Gravity.CENTER_VERTICAL
+        pill.setPadding(dp(8), dp(3), dp(8), dp(3))
+        pill.background = box(Theme.card2, 12, Theme.line)
+        statusDot = View(this)
+        pill.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)))
         statusTv = text(EventLog.status, 12f, Theme.muted)
         statusTv.maxLines = 1
-        nameCol.addView(statusTv)
+        statusTv.setSingleLine(true)
+        statusTv.ellipsize = TextUtils.TruncateAt.END
+        pill.addView(statusTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(6) })
+        nameCol.addView(pill, lp(top = 3))
         top.addView(nameCol, weighted())
+        setStatus(EventLog.status)
         val seg = LinearLayout(this)
         seg.setPadding(dp(3), dp(3), dp(3), dp(3))
         seg.background = box(Theme.card, 14, Theme.line)
         irisTab = button("Nova") { pick("Nova") }
         adamTab = button("Adam") { pick("Adam") }
         for (b in listOf(irisTab, adamTab)) {
-            b.minHeight = dp(44); b.textSize = 12.5f
+            b.minHeight = dp(44); b.textSize = 12f
             b.setPadding(dp(10), dp(4), dp(10), dp(4))
         }
         seg.addView(irisTab)
@@ -434,7 +479,7 @@ class MainActivity : Activity() {
         val greet = text("Hi, I'm Nova", 24f, Theme.ink, true)
         greet.gravity = Gravity.CENTER_HORIZONTAL
         emptyState.addView(greet)
-        val greetSub = text("Ask me anything, send a photo, or give me a task — I'll handle it.", 13.5f, Theme.muted)
+        val greetSub = text("Ask me anything, send a photo, or give me a task — I'll handle it.", 13f, Theme.muted)
         greetSub.gravity = Gravity.CENTER_HORIZONTAL
         greetSub.setPadding(0, dp(8), 0, dp(18))
         greetSub.setLineSpacing(0f, 1.3f)
@@ -457,7 +502,7 @@ class MainActivity : Activity() {
         attachImg.scaleType = ImageView.ScaleType.CENTER_CROP
         attachImg.background = box(Theme.card2, 10, Theme.line)
         attachRow.addView(attachImg, LinearLayout.LayoutParams(dp(48), dp(48)))
-        attachRow.addView(text("Photo attached — add a question or just send", 12.5f, Theme.muted), weighted(10))
+        attachRow.addView(text("Photo attached — add a question or just send", 12f, Theme.muted), weighted(10))
         val removeBtn = button("✕") { clearPendingPhoto() }
         removeBtn.minWidth = dp(44)
         attachRow.addView(removeBtn)
@@ -469,7 +514,8 @@ class MainActivity : Activity() {
         val plus = button("+") { pickPhoto() }
         plus.textSize = 20f
         plus.minWidth = dp(44)
-        plus.background = box(Theme.card, 22, Theme.line)
+        plus.contentDescription = "Attach photo"
+        plus.background = ripple(box(Theme.card, 22, Theme.line))
         composer.addView(plus, LinearLayout.LayoutParams(dp(44), dp(44)))
         input = EditText(this)
         input.hint = "Message Nova…"
@@ -488,12 +534,14 @@ class MainActivity : Activity() {
         val mic = button("🎙") { talk() }
         mic.textSize = 16f
         mic.minWidth = dp(44)
-        mic.background = box(Theme.card, 22, Theme.line)
+        mic.contentDescription = "Talk"
+        mic.background = ripple(box(Theme.card, 22, Theme.line))
         composer.addView(mic, LinearLayout.LayoutParams(dp(44), dp(44)))
         val send = button("➤", filled = true) { sendTyped() }
         send.textSize = 16f
         send.minWidth = dp(44)
-        send.background = box(Theme.accent, 22)
+        send.contentDescription = "Send"
+        send.background = ripple(box(Theme.accent, 22), true)
         composer.addView(send, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(8) })
         chatPage.addView(composer)
         frame.addView(chatPage)
@@ -502,9 +550,12 @@ class MainActivity : Activity() {
         // ---------- FEATURES ----------
         val (featScroll, featCol) = pageScroll()
         pageTitle(featCol, "Features", "Everything Nova can do for you. Tap a card to try it.")
+        featureCard(featCol, "Fast Mode", "Instant replies, compact screen reading and shorter waits — Nova acts first and only double-checks when a step looks failed.", if (prefs.fastMode) "On" else "Off") { showPage(3) }
+        featureCard(featCol, "Human Brain", "Understands incomplete sentences, acts first, verifies the result and retries another way if something fails.", "Ready") { askInChat("Use your Human Brain: understand my half-finished request, act first, verify it worked, and retry another way if needed. Ask me what to do.") }
+        featureCard(featCol, "App Playbooks", "Built-in know-how for 140+ apps — WhatsApp, Instagram, YouTube, shopping, travel and more — so Nova already knows where things are.", "140+ apps") { askInChat("Which apps do you have playbooks for? List the main ones by category.") }
         featureCard(featCol, "Voice Wake Word", "Say “Nova” or “Adam” anytime and just speak — no need to touch the phone.", if (AssistantService.running) "On" else "Tap Start") { talk() }
         featureCard(featCol, "Photo Understanding", "Send any photo and Nova explains it, reads text, or answers questions about it.", "Ready") { showPage(0); pickPhoto() }
-        featureCard(featCol, "Screen Reading — Always On", "Nova looks at the screen before acting and verifies the result, so tasks finish correctly.", if (prefs.screenAlwaysOn) "On" else "Off") { showPage(3) }
+        featureCard(featCol, "Screen Reading — Always On", "Nova looks at the screen before acting. In Fast Mode she reads compactly and verifies only when a step looks failed or uncertain, so tasks stay quick and correct.", if (prefs.screenAlwaysOn) "On" else "Off") { showPage(3) }
         featureCard(featCol, "Phone Control", "Opens apps, taps, types and scrolls for you — complete tasks across apps.", "Ready") { askInChat("Show me what you can control on my phone, then ask what I want done.") }
         featureCard(featCol, "WhatsApp & Calls", "Sends messages, replies, reads chats and makes calls — immediately, without asking again.", "Ready") { askInChat("Check my recent WhatsApp messages and calls, then summarize what needs attention.") }
         featureCard(featCol, "Connectors", "Gmail, Calendar, Drive, GitHub, Spotify and more — open and work in your apps.", "9 apps") { showPage(2) }
@@ -581,7 +632,7 @@ class MainActivity : Activity() {
         }, lp(top = 6))
 
         val av = section(col, "Appearance")
-        av.addView(text("Choose a photo for Nova / Adam. You can also add two short videos — one idle, one talking — which play while Nova speaks. Applies to the persona selected at the top.", 12.5f, Theme.muted))
+        av.addView(text("Choose a photo for Nova / Adam. You can also add two short videos — one idle, one talking — which play while Nova speaks. Applies to the persona selected at the top.", 12f, Theme.muted))
         av.addView(button("Choose photo") { pickMedia("img", "image/*") }, lp(top = 10))
         av.addView(button("Choose idle video") { pickMedia("idle", "video/*") }, lp(top = 6))
         av.addView(button("Choose talking video") { pickMedia("talk", "video/*") }, lp(top = 6))
@@ -608,12 +659,13 @@ class MainActivity : Activity() {
         a.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
 
         val au = section(col, "Automation")
+        au.addView(check("fastMode", "Fast Mode (recommended): instant replies, compact screen checks, shorter waits", prefs.fastMode))
         au.addView(check("screenAlways", "Screen Reading Always On: look before acting and verify the result", prefs.screenAlwaysOn))
         au.addView(check("triage", "Notification triage: important messages first, summary for the rest", prefs.notifTriage))
         au.addView(check("followUp", "Follow-up: remind me about missed calls and unanswered messages", prefs.followUp))
         au.addView(check("batteryAuto", "Battery saver automatically when battery is low", prefs.batterySaverAuto))
         au.addView(check("meetDrive", "Meeting / Driving mode: Do Not Disturb + busy reply automatically", prefs.meetingDrivingAuto))
-        au.addView(text("Morning brief, busy reply and quiet hours are under Messages & Calls. Nova never reads banking, UPI, OTP or password screens.", 12.5f, Theme.muted))
+        au.addView(text("Morning brief, busy reply and quiet hours are under Messages & Calls. Nova never reads banking, UPI, OTP or password screens.", 12f, Theme.muted))
         au.addView(button("Save", filled = true) { save(true) }, lp(top = 8))
 
         val u = section(col, "Privacy & Safety")
@@ -621,7 +673,7 @@ class MainActivity : Activity() {
             "Nova cannot recognise people by voice, so she unlocks only when you also say your code word " +
                 "(for example: “Nova, unlock karo, mango”). Type your PIN here — never say it aloud. " +
                 "The PIN is encrypted in the phone Keystore and never sent anywhere. After two failed attempts she stops automatically.",
-            12.5f, Theme.muted
+            12f, Theme.muted
         ))
         u.addView(check("pinOn", "Unlock with PIN", prefs.pinUnlock))
         u.addView(label(if (Vault.hasPin(this)) "PIN (saved — type a new one to change it)" else "Phone PIN"))
@@ -673,7 +725,7 @@ class MainActivity : Activity() {
                 }
             }) { getSystemService(AlarmManager::class.java).canScheduleExactAlarms() }
         }
-        val hint = text("If Accessibility or Notification access is greyed out or says “Restricted setting”: tap below, open the ⋮ menu, choose “Allow restricted settings”, then turn it on again.", 12.5f, Theme.muted)
+        val hint = text("If Accessibility or Notification access is greyed out or says “Restricted setting”: tap below, open the ⋮ menu, choose “Allow restricted settings”, then turn it on again.", 12f, Theme.muted)
         hint.setPadding(0, dp(10), 0, dp(6))
         p.addView(hint)
         p.addView(button("Open app info") {
@@ -721,14 +773,17 @@ class MainActivity : Activity() {
         j.addView(testTv)
 
         val l = section(col, "Log")
-        logTv = text("", 11.5f, Theme.muted)
+        logTv = text("", 11f, Theme.muted)
         logTv.typeface = Typeface.MONOSPACE
         logTv.setTextIsSelectable(true)
         l.addView(logTv)
 
         val ab = section(col, "About")
-        ab.addView(text("Nova — your personal assistant. Give her a task by voice or text, send a photo, and she completes it while looking at the screen. She asks for confirmation only for delete / switch-off type actions.", 12.5f, Theme.muted))
-        ab.addView(text("Developer Aditya", 11f, Theme.muted), lp(top = 10))
+        ab.addView(text("Nova — your personal assistant. Give her a task by voice or text, send a photo, and she completes it while looking at the screen. She asks for confirmation only for delete / switch-off type actions.", 12f, Theme.muted))
+        val devFooter = text("Developer Aditya", 11f, Theme.muted)
+        devFooter.gravity = Gravity.CENTER_HORIZONTAL
+        devFooter.setPadding(0, 0, 0, dp(8))
+        col.addView(devFooter, lp(top = 20))
         frame.addView(setScroll)
         pages.add(setScroll)
 
@@ -739,10 +794,13 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this)
         nav.setPadding(dp(12), dp(8), dp(12), dp(12))
         nav.setBackgroundColor(Theme.card)
-        val labels = listOf("💬  Chat", "✦  Features", "🔗  Connectors", "⚙  Settings")
+        val labels = listOf("Chat", "Features", "Connectors", "Settings")
         labels.forEachIndexed { idx, label ->
             val b = button(label) { showPage(idx) }
             b.textSize = 12f
+            b.minWidth = 0
+            b.setSingleLine(true)
+            b.ellipsize = TextUtils.TruncateAt.END
             b.minHeight = dp(48)
             b.setPadding(dp(4), dp(6), dp(4), dp(6))
             navBtns.add(b)
@@ -759,10 +817,10 @@ class MainActivity : Activity() {
         persona = p
         avatar.persona = p
         Now.persona = p
-        irisTab.background = box(if (p == "Nova") Theme.accent else Color.TRANSPARENT, 11)
-        adamTab.background = box(if (p == "Adam") Theme.accent else Color.TRANSPARENT, 11)
-        irisTab.setTextColor(if (p == "Nova") Color.WHITE else Theme.muted)
-        adamTab.setTextColor(if (p == "Adam") Color.WHITE else Theme.muted)
+        irisTab.background = ripple(box(if (p == "Nova") Theme.accent else Color.TRANSPARENT, 11), p == "Nova")
+        adamTab.background = ripple(box(if (p == "Adam") Theme.accent else Color.TRANSPARENT, 11), p == "Adam")
+        irisTab.setTextColor(if (p == "Nova") Theme.onAccent else Theme.muted)
+        adamTab.setTextColor(if (p == "Adam") Theme.onAccent else Theme.muted)
         if (::nameTv.isInitialized) nameTv.text = p
     }
 
@@ -776,19 +834,19 @@ class MainActivity : Activity() {
         wrap.orientation = LinearLayout.VERTICAL
         val t = text(
             l.text, if (l.role == "sys") 12f else 15f,
-            when (l.role) { "sys" -> Theme.muted; "me" -> Color.WHITE; else -> Theme.ink }
+            when (l.role) { "sys" -> Theme.muted; else -> Theme.ink }
         )
         t.setPadding(dp(14), dp(10), dp(14), dp(10))
         t.setLineSpacing(0f, 1.25f)
         t.maxWidth = (resources.displayMetrics.widthPixels * 0.78).toInt()
         t.background = when (l.role) {
-            "me" -> box(Theme.accent, 18)
+            "me" -> box(Theme.bubbleMe, 18, Theme.bubbleMeLine)
             "sys" -> null
             else -> box(Theme.card, 18, Theme.line)
         }
         wrap.addView(t)
         if (l.role != "sys" && l.time > 0) {
-            val time = text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(l.time)), 10.5f, Theme.muted)
+            val time = text(java.text.SimpleDateFormat("h:mm a", java.util.Locale.ENGLISH).format(java.util.Date(l.time)), 10f, Theme.muted)
             time.setPadding(dp(6), dp(3), dp(6), 0)
             time.gravity = if (l.role == "me") Gravity.END else Gravity.START
             wrap.addView(time)
@@ -887,6 +945,7 @@ class MainActivity : Activity() {
         prefs.announceCalls = bool("annCalls")
         prefs.quietStart = str("qs").ifBlank { "23:00" }
         prefs.quietEnd = str("qe").ifBlank { "07:00" }
+        prefs.fastMode = bool("fastMode")
         prefs.screenAlwaysOn = bool("screenAlways")
         prefs.notifTriage = bool("triage")
         prefs.followUp = bool("followUp")
@@ -953,7 +1012,7 @@ class MainActivity : Activity() {
         row.setPadding(0, dp(6), 0, dp(6))
         val texts = LinearLayout(this)
         texts.orientation = LinearLayout.VERTICAL
-        texts.addView(text(name, 14.5f, Theme.ink, true))
+        texts.addView(text(name, 14f, Theme.ink, true))
         texts.addView(text(what + if (installed) " · App installed" else " · Opens on the web", 12f, Theme.muted))
         row.addView(texts, weighted())
         row.addView(button("Open") {

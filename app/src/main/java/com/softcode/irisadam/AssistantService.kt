@@ -93,7 +93,7 @@ class AssistantService : Service() {
     @Volatile private var tools: ToolRunner? = null
     @Volatile private var persona = "Nova"
     @Volatile private var lastActivity = 0L
-    @Volatile private var idleLimit = 30_000L
+    @Volatile private var idleLimit = 120_000L
     @Volatile private var chatWith: String? = null
     @Volatile private var ringingSession = false
     @Volatile private var ourAudioMode = false
@@ -176,6 +176,7 @@ class AssistantService : Service() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        PhoneControl.fastMode = prefs.fastMode
         EventLog.init(this)
         orb = Orb(applicationContext) { main.post { sideButton() } }
         running = true
@@ -280,7 +281,11 @@ class AssistantService : Service() {
         false
     }
 
+    @Volatile private var lastStatus = ""
+
     private fun status(text: String) {
+        if (text == lastStatus) return
+        lastStatus = text
         EventLog.setStatus(text)
         try {
             getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notif(text))
@@ -424,7 +429,7 @@ class AssistantService : Service() {
                         wake?.let { Now.heard = it.lastHeard }
                         if (hit != null) {
                             EventLog.add("Wake: $hit")
-                            trigger(hit, ring.last(16000 * 2 * 2), null, false)
+                            trigger(hit, ring.last(16000 * 2 * 1), null, false)
                         }
                     }
                     Mode.CONNECTING, Mode.LIVE -> {
@@ -470,7 +475,7 @@ class AssistantService : Service() {
             chatWith = name
             seenIncoming = null
             if (name == null) {
-                idleLimit = 30_000L
+                idleLimit = 120_000L
                 autoUntil = 0L
                 return
             }
@@ -526,11 +531,12 @@ class AssistantService : Service() {
                 return
             }
             persona = p
+            PhoneControl.fastMode = prefs.fastMode
             Now.persona = p
             Now.state = Now.State.CONNECTING
             mode = Mode.CONNECTING
             lastActivity = SystemClock.elapsedRealtime()
-            idleLimit = if (eventText != null && eventText.startsWith("[EVENT")) 20_000L else 30_000L
+            idleLimit = if (eventText != null && eventText.startsWith("[EVENT")) 20_000L else 120_000L
             ringingSession = ringing
             heard.clear()
             said.clear()
@@ -544,7 +550,7 @@ class AssistantService : Service() {
             val voice = if (p == "Adam") prefs.adamVoice else prefs.irisVoice
             val g = GeminiLive(
                 this, listOf(key, prefs.backupKey), prefs.modelList(), voice,
-                Persona.system(p, prefs, memory(), EventLog.historyText(2500)), Tools.declarations(), prefs.search, listener
+                Persona.system(p, prefs, memory(), EventLog.historyText(800)), Tools.declarations(), prefs.search, listener
             )
             live = g
             if (pre != null && pre.isNotEmpty()) g.sendAudio(pre, pre.size)
@@ -621,7 +627,7 @@ class AssistantService : Service() {
         AutoReply.check(this, c)
         synchronized(waQueue) { waQueue.add(c to msgs) }
         main.removeCallbacks(flushWa)
-        main.postDelayed(flushWa, 3500)
+        main.postDelayed(flushWa, 900)
     }
 
     private val flushWa = Runnable {
@@ -686,8 +692,11 @@ class AssistantService : Service() {
         override fun onAudio(pcm: ByteArray) {
             out?.play(pcm)
             lastActivity = SystemClock.elapsedRealtime()
-            Now.state = Now.State.SPEAKING
-            orb.state(Orb.State.SPEAKING)
+            if (Now.state != Now.State.SPEAKING) {
+                Now.state = Now.State.SPEAKING
+                orb.state(Orb.State.SPEAKING)
+                status(if (persona == "Adam") "Adam is speaking…" else "Nova is speaking…")
+            }
             orb.level(Orb.rms(pcm, pcm.size))
         }
 
@@ -695,6 +704,7 @@ class AssistantService : Service() {
             out?.interrupt()
             Now.state = Now.State.LISTENING
             orb.state(Orb.State.LISTENING)
+            status(if (persona == "Adam") "Adam is listening…" else "Nova is listening…")
         }
 
         override fun onTurnComplete() {
@@ -704,6 +714,7 @@ class AssistantService : Service() {
                 if (out?.isSpeaking() != true && live != null) {
                     Now.state = Now.State.LISTENING
                     orb.state(Orb.State.LISTENING)
+                    status(if (persona == "Adam") "Adam is listening…" else "Nova is listening…")
                 }
             }, 800)
         }
@@ -712,6 +723,7 @@ class AssistantService : Service() {
             heard.add(SystemClock.elapsedRealtime() to t)
             synchronized(userLine) { userLine.append(t) }
             lastActivity = SystemClock.elapsedRealtime()
+            status(if (persona == "Adam") "Adam is thinking…" else "Nova is thinking…")
         }
 
         override fun onOutputText(t: String) {
@@ -727,24 +739,43 @@ class AssistantService : Service() {
         }
 
         override fun onToolCall(id: String, name: String, args: JSONObject) {
-            flushLines()
-            EventLog.add("Kaam: $name $args")
-            lastActivity = SystemClock.elapsedRealtime()
-            exec.execute {
-              try {
-                val r = tools?.run(name, args) ?: JSONObject().put("result", "Session band ho gaya")
-                EventLog.add("Result: " + r.optString("result").take(160).replace('\n', ' '))
-                live?.sendToolResponse(id, name, r)
-                lastActivity = SystemClock.elapsedRealtime()
-                if (name == "end_conversation") {
-                    SystemClock.sleep(1500)
-                    val end = SystemClock.elapsedRealtime() + 8000
-                    while (out?.isSpeaking() == true && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
-                    main.post { endSession("bye") }
+            // Gemini waits for exactly one tool response; guard so an error
+            // path can send one without ever double-sending (or hanging).
+            val responded = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun respond(r: JSONObject) {
+                if (responded.compareAndSet(false, true)) live?.sendToolResponse(id, name, r)
+            }
+            fun respondError(e: Throwable) {
+                try {
+                    respond(JSONObject().put("result", "Error ho gaya: " + (e.message ?: e.javaClass.simpleName) + ". Dusra tareeka try karo."))
+                } catch (_: Throwable) {
                 }
-              } catch (e: Throwable) {
+            }
+            try {
+                flushLines()
+                EventLog.add("Kaam: $name $args")
+                lastActivity = SystemClock.elapsedRealtime()
+                status(if (persona == "Adam") "Adam is thinking…" else "Nova is thinking…")
+                exec.execute {
+                    try {
+                        val r = tools?.run(name, args) ?: JSONObject().put("result", "Session band ho gaya")
+                        EventLog.add("Result: " + r.optString("result").take(160).replace('\n', ' '))
+                        respond(r)
+                        lastActivity = SystemClock.elapsedRealtime()
+                        if (name == "end_conversation") {
+                            SystemClock.sleep(1500)
+                            val end = SystemClock.elapsedRealtime() + 8000
+                            while (out?.isSpeaking() == true && SystemClock.elapsedRealtime() < end) SystemClock.sleep(200)
+                            main.post { endSession("bye") }
+                        }
+                    } catch (e: Throwable) {
+                        Diag.note("Tool $name error: $e")
+                        respondError(e)
+                    }
+                }
+            } catch (e: Throwable) {
                 Diag.note("Tool $name error: $e")
-              }
+                respondError(e)
             }
         }
 
@@ -819,7 +850,7 @@ class AssistantService : Service() {
             tools = null
             chatWith = null
             autoUntil = 0L
-            idleLimit = 30_000L
+            idleLimit = 120_000L
             LockActivity.close()
             if (!ringingSession) exitCallAudio()
             ringingSession = false

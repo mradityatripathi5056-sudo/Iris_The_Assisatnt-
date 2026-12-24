@@ -7,10 +7,15 @@ class Prefs(ctx: Context) {
 
     init {
         // Nova rule: turant karo, confirmation sirf delete/switch off par.
-        // One-time migration so old installs saved as "smart" also switch; user can change it back in settings.
+        // One-time migration (marker key) so old installs saved as "smart" also switch;
+        // it never runs again, so a value the user picks later in settings is kept.
+        // An explicitly chosen "always" is not stomped either: only the old
+        // default ("smart", or nothing saved yet) moves to "never".
         if (!p.getBoolean("nova_confirm_migrated", false)) {
-            p.edit().putBoolean("nova_confirm_migrated", true)
-                .putString("confirm_mode", "never").apply()
+            val e = p.edit().putBoolean("nova_confirm_migrated", true)
+            val cur = p.getString("confirm_mode", null)
+            if (cur == null || cur == "smart") e.putString("confirm_mode", "never")
+            e.apply()
         }
     }
 
@@ -44,6 +49,11 @@ class Prefs(ctx: Context) {
     var search: Boolean
         get() = p.getBoolean("search", true)
         set(v) = p.edit().putBoolean("search", v).apply()
+
+    /** Fast mode: slimmer persona, fewer screen re-reads, quicker replies. On by default. */
+    var fastMode: Boolean
+        get() = p.getBoolean("fast_mode", true)
+        set(v) = p.edit().putBoolean("fast_mode", v).apply()
 
     var easyWake: Boolean
         get() = p.getBoolean("easy_wake", false)

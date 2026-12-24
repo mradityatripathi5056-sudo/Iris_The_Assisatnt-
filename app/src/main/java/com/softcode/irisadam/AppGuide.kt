@@ -38,7 +38,8 @@ object AppGuide {
         } catch (e: Exception) {
             EventLog.add("App guide load nahi hua: ${e.message}")
         }
-        all = out
+        // Only cache a successful parse; a failure must not poison the cache forever.
+        if (out.isNotEmpty()) all = out
         return out
     }
 
@@ -70,4 +71,42 @@ object AppGuide {
     fun forPackage(ctx: Context, pkg: String): G? = list(ctx).firstOrNull { g -> g.pkgs.any { it == pkg } }
 
     fun count(ctx: Context): Int = list(ctx).count { it.name != "General" && it.name != "Blocked apps" }
+
+    private val categories: List<Pair<String, Set<String>>> = listOf(
+        "Chat & Social" to setOf("WhatsApp", "Telegram", "Instagram", "Facebook", "Messenger", "Snapchat", "X (Twitter)", "LinkedIn", "Threads", "Pinterest", "Reddit", "Quora", "Discord", "Signal", "ShareChat", "Moj", "Josh", "Truecaller"),
+        "Video & Music" to setOf("YouTube", "YouTube Music", "Spotify", "JioSaavn", "Gaana", "Wynk Music", "Amazon Music", "Apple Music", "Netflix", "Prime Video", "JioHotstar", "SonyLIV", "ZEE5", "MX Player", "VLC", "JioTV", "Pocket FM", "Kuku FM", "Shazam"),
+        "Google & Work" to setOf("Gmail", "Outlook", "Google Meet", "Zoom", "Microsoft Teams", "Chrome", "Firefox", "Samsung Internet", "Brave", "Google", "Gemini", "ChatGPT", "Claude", "Perplexity", "Google Maps", "Google Photos", "Gallery", "Camera", "Google Drive", "Google Docs", "Google Sheets", "Google Slides", "Calendar", "Google Keep", "Google Lens", "Google Translate", "Microsoft 365", "WPS Office", "CamScanner", "Adobe Scan", "Canva", "Snapseed", "PicsArt", "InShot", "VN Editor", "Samsung Notes", "Google Classroom", "Google News"),
+        "Shopping & Food" to setOf("Amazon", "Flipkart", "Meesho", "Myntra", "Ajio", "Nykaa", "Shopsy", "Snapdeal", "Lenskart", "JioMart", "Blinkit", "Zepto", "Swiggy", "Zomato", "BigBasket", "Tata 1mg", "PharmEasy", "Urban Company", "OLX", "Practo"),
+        "Travel & Rides" to setOf("Uber", "Ola", "Rapido", "Namma Yatri", "IRCTC Rail Connect", "Where is my Train", "ixigo", "MakeMyTrip", "Goibibo", "RedBus", "Cleartrip", "IndiGo", "Booking.com", "Airbnb", "OYO"),
+        "Phone & System" to setOf("Phone", "Messages", "Contacts", "Play Store", "Files", "Clock", "Calculator", "Recorder", "Settings", "Google Home", "Google Fit", "Samsung Health", "DigiLocker", "mAadhaar", "UMANG", "MyJio", "Airtel Thanks", "Vi", "Alexa"),
+        "Games" to setOf("Free Fire", "BGMI", "Ludo King", "Candy Crush", "Subway Surfers", "Clash of Clans", "Chess.com"),
+        "Learning, News & Jobs" to setOf("Duolingo", "Physics Wallah", "Cricbuzz", "Dailyhunt", "Inshorts", "Apna", "Naukri")
+    )
+
+    /** Compact category -> app names from the playbook, for the list_apps tool. */
+    fun listNames(ctx: Context, category: String): String {
+        val guides = list(ctx).filter { it.name != "General" && it.name != "Blocked apps" }
+        val grouped = LinkedHashMap<String, MutableList<String>>()
+        for (g in guides) {
+            val cat = categories.firstOrNull { g.name in it.second }?.first ?: "Other"
+            grouped.getOrPut(cat) { ArrayList() }.add(g.name)
+        }
+        val q = category.trim().lowercase()
+        val sb = StringBuilder()
+        if (q.isEmpty()) {
+            sb.append("Nova in apps ki playbook jaanti hai (app_guide se steps lo, open_app se kholo):\n")
+            for ((cat, names) in grouped) sb.append(cat).append(": ").append(names.joinToString(", ")).append('\n')
+        } else {
+            val hitCats = grouped.filterKeys { it.lowercase().contains(q) || q.contains(it.lowercase().substringBefore(" &")) }
+            if (hitCats.isNotEmpty()) {
+                for ((cat, names) in hitCats) sb.append(cat).append(": ").append(names.joinToString(", ")).append('\n')
+            } else {
+                val nq = norm(q)
+                val hits = guides.filter { g -> g.keys.any { it.contains(nq) } }.map { it.name }
+                sb.append(if (hits.isEmpty()) "'$category' category/app playbook mein nahi mila. Bina category ke list_apps karo." else hits.joinToString(", ")).append('\n')
+            }
+        }
+        sb.append("Bank/UPI/payment/trading apps (Paytm, PhonePe, GPay...): sirf khol sakti hoon, andar kuch nahi — user khud kare.")
+        return sb.toString()
+    }
 }
