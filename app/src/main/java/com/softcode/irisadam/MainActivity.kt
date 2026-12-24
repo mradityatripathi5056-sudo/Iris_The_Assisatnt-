@@ -228,7 +228,7 @@ class MainActivity : Activity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.VOICES)
         val i = Prefs.VOICES.indexOf(selected)
         if (i >= 0) sp.setSelection(i)
-        sp.minHeight = dp(48)
+        sp.minimumHeight = dp(48)
         sp.backgroundTintList = ColorStateList.valueOf(Theme.muted)
         fields[key] = sp
         return sp
@@ -242,7 +242,7 @@ class MainActivity : Activity() {
         sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items.map { it.first })
         val i = items.indexOfFirst { it.second == selected }
         if (i >= 0) sp.setSelection(i)
-        sp.minHeight = dp(48)
+        sp.minimumHeight = dp(48)
         sp.backgroundTintList = ColorStateList.valueOf(Theme.muted)
         fields[key] = sp
         choiceValues[key] = items.map { it.second }
