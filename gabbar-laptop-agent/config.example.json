@@ -1,0 +1,10 @@
+{
+  "port": 8765,
+  "token": "",
+  "gemini_api_key": "",
+  "gemini_model": "gemini-2.5-flash",
+  "screen_reader": true,
+  "screen_read_seconds": 4,
+  "wake_word": "gabbar",
+  "code_words": {}
+}

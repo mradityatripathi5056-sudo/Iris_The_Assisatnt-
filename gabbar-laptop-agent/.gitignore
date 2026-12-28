@@ -1,0 +1,4 @@
+config.json
+gabbar.log
+__pycache__/
+*.pyc
